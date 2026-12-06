@@ -317,12 +317,12 @@
   --input-padding-inline: 16px;
   --input-gap: 8px;
   --input-border-width: 1px;
-  --input-border-width-active: 2px;
+  --input-border-width-active: 1px;
   --input-bg: var(--color-base-white);
   --input-bg-disabled: var(--color-neutral-100);
   --input-border: var(--color-neutral-300);
   --input-border-disabled: var(--color-neutral-300);
-  --input-border-active: var(--color-success-700);
+  --input-border-active: var(--color-primary-600);
   --input-border-success: var(--color-success-700);
   --input-border-error: var(--button-color-danger);
   --input-fg: var(--color-neutral-800);
@@ -815,7 +815,7 @@
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):focus {
     background: var(--field-background-focus);
     border-color: var(--input-border-active);
-    border-width: var(--input-border-width-active);
+    outline: none;
   }
 
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):disabled {
@@ -824,7 +824,7 @@
     border-color: var(--input-border-disabled);
   }
 
-  :where(input, textarea, select, button, [role="button"]):focus-visible {
+  :where(button, [role="button"]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

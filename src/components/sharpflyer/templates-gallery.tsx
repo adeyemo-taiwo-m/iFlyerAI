@@ -137,8 +137,8 @@ export function TemplatesGallery({
         </div>
 
         <div className="flex w-full flex-col gap-3 sm:flex-row xl:w-auto">
-          <div className="relative min-w-0 flex-1 sm:min-w-[280px] xl:w-[320px] xl:flex-none">
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+          <div className="group relative min-w-0 flex-1 sm:min-w-[280px] xl:w-[320px] xl:flex-none">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground transition-colors duration-150 group-focus-within:text-brand" />
             <Input
               id="template-search"
               aria-label="Search templates"
