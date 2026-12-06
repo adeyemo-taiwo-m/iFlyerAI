@@ -8,13 +8,14 @@ import {
   CreditCard,
   Files,
   Home,
+  Images,
   LayoutTemplate,
   LogIn,
   LogOut,
   Palette,
   Plus,
   Settings,
-  Wand,
+  Sparkles,
 } from "lucide-react";
 
 import { signOutAction } from "@/app/actions/flyers";
@@ -55,8 +56,8 @@ const DESKTOP_NAV = [
   { href: "/app", label: "Home", icon: Home, matchExact: true },
   { href: "/app/templates", label: "Templates", icon: LayoutTemplate, matchExact: false },
   { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
-  { href: "/app/create", label: "Create", icon: Wand, matchExact: false },
-  { href: "/app/flyers", label: "My flyers", icon: Files, matchExact: false },
+  { href: "/app/create", label: "Create", icon: Sparkles, matchExact: false },
+  { href: "/app/flyers", label: "My flyers", icon: Images, matchExact: false },
   { href: "/app/brand", label: "Brand", icon: Palette, matchExact: false },
 ] as const;
 
@@ -140,23 +141,28 @@ export function AppShell({
         openCreditSheet,
       }}
     >
-      <div className="flex min-h-dvh w-full flex-col bg-background text-foreground lg:flex-row lg:bg-surface">
+      <div className="flex min-h-dvh w-full flex-col bg-background text-foreground lg:flex-row lg:bg-sidebar-rail">
         <Toaster />
 
-        {/* Desktop Left Sidebar (248px at lg+) */}
+        {/* Desktop Fixed Sidebar (248px at lg+) */}
         <aside
           aria-label="Sidebar navigation"
-          className="hidden w-[248px] shrink-0 flex-col justify-between bg-surface p-4 lg:sticky lg:top-0 lg:flex lg:h-dvh"
+          className="hidden w-[248px] shrink-0 flex-col justify-between bg-sidebar-rail p-4 lg:sticky lg:top-0 lg:flex lg:h-dvh"
         >
-          <div className="flex flex-col gap-7">
+          <div className="flex flex-col gap-10">
             <Link
               href="/app"
-              className="inline-flex h-12 items-center rounded-xl px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-12 items-center rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <SharpFlyerLogo size={28} variant="accent" />
+              <SharpFlyerLogo
+                size={26}
+                variant="accent"
+                wordmark="iflyer"
+                wordmarkOnly
+              />
             </Link>
 
-            <nav aria-label="Primary" className="flex flex-col gap-2">
+            <nav aria-label="Primary" className="flex w-[216px] flex-col gap-2">
               {DESKTOP_NAV.map((item) => {
                 const Icon = item.icon;
                 const active = item.matchExact
@@ -168,16 +174,16 @@ export function AppShell({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex h-11 items-center gap-3 rounded-xl px-3.5 text-small transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex h-11 items-center gap-2 rounded-[8px] p-2 text-[14px] leading-[1.25] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       active
-                        ? "bg-info-tint font-semibold text-brand-text"
-                        : "font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                        ? "bg-nav-active font-semibold text-brand"
+                        : "font-normal text-muted-foreground hover:bg-surface-2/60 hover:text-foreground",
                     )}
                   >
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-1 top-2.5 h-6 w-[3px] rounded-full bg-brand"
+                        className="h-6 w-[2px] shrink-0 rounded-full bg-brand"
                       />
                     )}
                     <Icon className="size-4 shrink-0" strokeWidth={1.75} />
@@ -188,24 +194,27 @@ export function AppShell({
             </nav>
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-2.5">
+          <div className="flex h-14 w-full items-center justify-between gap-2 rounded-[10px] border border-border bg-background p-2">
             {isAuthenticated ? (
               <>
                 <Link
                   href="/app/settings"
-                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span
                     aria-hidden="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-info-tint text-micro font-semibold text-brand-text"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full bg-nav-active text-[11px] font-semibold text-brand"
                   >
                     {initials}
                   </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-caption font-semibold text-foreground">
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-[12px] font-medium leading-[1.25] text-foreground">
                       {displayName}
                     </span>
-                    <span className="truncate text-micro text-muted-foreground" title={userEmail}>
+                    <span
+                      className="truncate text-[10px] leading-[1.3] text-muted-foreground"
+                      title={userEmail}
+                    >
                       {userEmail}
                     </span>
                   </span>
@@ -215,7 +224,7 @@ export function AppShell({
                     type="submit"
                     aria-label="Sign out"
                     title="Sign out"
-                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <LogOut className="size-4" strokeWidth={1.75} />
                   </button>
@@ -224,20 +233,20 @@ export function AppShell({
             ) : (
               <Link
                 href="/auth?next=%2Fapp"
-                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg p-1 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md p-1 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2">
                   <span
                     aria-hidden="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-info-tint text-micro font-semibold text-brand-text"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full bg-nav-active text-[11px] font-semibold text-brand"
                   >
                     SF
                   </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-caption font-semibold text-foreground">
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-[12px] font-medium leading-[1.25] text-foreground">
                       Sign in
                     </span>
-                    <span className="truncate text-micro text-muted-foreground">
+                    <span className="truncate text-[10px] leading-[1.3] text-muted-foreground">
                       Save your flyers
                     </span>
                   </span>
@@ -249,53 +258,55 @@ export function AppShell({
         </aside>
 
         {/* Main Content Column */}
-        <div className="flex min-w-0 flex-1 flex-col bg-background lg:my-3 lg:mr-3 lg:overflow-hidden lg:rounded-[24px] lg:border lg:border-border">
+        <div className="flex min-w-0 flex-1 flex-col bg-background lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60">
           {/* Top App Bar (56px mobile / 64px desktop) */}
           <header
             className={cn(
-              "sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-border px-5 lg:h-16 lg:px-10",
+              "sticky top-0 z-10 flex shrink-0 px-5 lg:px-10",
               isHomeRoute ? "bg-info-tint" : "bg-background",
             )}
           >
-            <div className="flex min-w-0 items-center gap-3">
-              {backHref ? (
-                <Link
-                  href={backHref}
-                  aria-label="Back"
-                  className="inline-flex size-11 -ml-2 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ArrowLeft className="size-5" strokeWidth={1.75} />
-                </Link>
-              ) : (
-                <Link
-                  href="/app"
-                  aria-label="SharpFlyer home"
-                  className="inline-flex items-center lg:hidden"
-                >
-                  <SharpFlyerLogo size={24} showWordmark={false} variant="accent" />
-                </Link>
-              )}
-              <span className="truncate text-body-strong text-foreground">
-                {title}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Auto-save indicator slot for the editor */}
-              {isEditor && autoSaveStatus !== "idle" && (
-                <span
-                  data-testid="autosave-indicator"
-                  aria-live="polite"
-                  className="text-caption text-muted-foreground"
-                >
-                  {autoSaveStatus === "saving" ? "Saving…" : "Saved"}
+            <div className="flex h-14 w-full items-center justify-between gap-4 border-b border-border lg:h-16">
+              <div className="flex min-w-0 items-center gap-3">
+                {backHref ? (
+                  <Link
+                    href={backHref}
+                    aria-label="Back"
+                    className="inline-flex size-11 -ml-2 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ArrowLeft className="size-5" strokeWidth={1.75} />
+                  </Link>
+                ) : (
+                  <Link
+                    href="/app"
+                    aria-label="SharpFlyer home"
+                    className="inline-flex items-center lg:hidden"
+                  >
+                    <SharpFlyerLogo size={24} showWordmark={false} variant="accent" />
+                  </Link>
+                )}
+                <span className="truncate text-[16px] font-semibold leading-[1.25] text-foreground">
+                  {title}
                 </span>
-              )}
-              <CreditBadge
-                balance={creditBalance}
-                open={creditSheetOpen}
-                onOpenChange={setCreditSheetOpen}
-              />
+              </div>
+
+              <div className="flex items-center gap-3">
+                {/* Auto-save indicator slot for the editor */}
+                {isEditor && autoSaveStatus !== "idle" && (
+                  <span
+                    data-testid="autosave-indicator"
+                    aria-live="polite"
+                    className="text-caption text-muted-foreground"
+                  >
+                    {autoSaveStatus === "saving" ? "Saving…" : "Saved"}
+                  </span>
+                )}
+                <CreditBadge
+                  balance={creditBalance}
+                  open={creditSheetOpen}
+                  onOpenChange={setCreditSheetOpen}
+                />
+              </div>
             </div>
           </header>
 
@@ -321,7 +332,7 @@ export function AppShell({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 py-1.5 text-micro transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    active ? "text-brand-text font-semibold" : "text-muted-foreground",
+                    active ? "text-brand font-semibold" : "text-muted-foreground",
                   )}
                 >
                   <Icon className="size-6 shrink-0" strokeWidth={active ? 2.25 : 1.75} />

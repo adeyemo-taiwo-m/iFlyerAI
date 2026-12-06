@@ -11,5 +11,5 @@ export default async function AppHomePage() {
   const flyers = flyersRes.ok ? flyersRes.value : [];
   const templates = templatesRes.ok ? templatesRes.value : [];
 
-  return <ReturningUserHome flyers={flyers} templates={templates} />;
+  return <ReturningUserHome flyers={flyers} templates={templates} isAuthenticated />;
 }

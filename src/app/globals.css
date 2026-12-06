@@ -420,6 +420,8 @@
   --surface-2: var(--color-neutral-200);
   --surface-raised: var(--color-white);
   --surface-sunken: var(--color-neutral-50);
+  --sidebar-rail: #f5f7fa;
+  --nav-active: var(--color-primary-100);
   --border: var(--color-neutral-300);
   --border-strong: var(--color-neutral-400);
   --input: var(--input-bg);
@@ -511,6 +513,8 @@
   --surface-2: #2c2c2e;
   --surface-raised: #1c1c1e;
   --surface-sunken: #101012;
+  --sidebar-rail: #141416;
+  --nav-active: #0a2036;
   --border: rgb(255 255 255 / 0.12);
   --border-strong: rgb(255 255 255 / 0.2);
   --input: var(--surface);
@@ -588,6 +592,8 @@
   --color-surface-2: var(--surface-2);
   --color-surface-raised: var(--surface-raised);
   --color-surface-sunken: var(--surface-sunken);
+  --color-sidebar-rail: var(--sidebar-rail);
+  --color-nav-active: var(--nav-active);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-foreground: var(--brand-foreground);

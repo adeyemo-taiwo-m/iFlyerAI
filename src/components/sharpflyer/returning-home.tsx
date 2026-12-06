@@ -85,15 +85,26 @@ function capitalize(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
+function matchesFilter(template: TemplateSummary, activeFilter: string): boolean {
+  if (activeFilter === "all") return true;
+  if (template.category.toLowerCase() === activeFilter) return true;
+  if (template.style.toLowerCase() === activeFilter) return true;
+  return template.tags.some((tag) => tag.toLowerCase() === activeFilter);
+}
+
 function buildFilterOptions(templates: TemplateSummary[]): FilterOption[] {
   const options: FilterOption[] = [{ id: "all", label: "All templates", kind: "all" }];
   const seen = new Set<string>(["all"]);
 
-  const categories = Array.from(new Set(templates.map((t) => t.category.toLowerCase()))).sort();
-  for (const category of categories) {
-    if (seen.has(category)) continue;
-    seen.add(category);
-    options.push({ id: category, label: capitalize(category), kind: "category" });
+  const categories = Array.from(
+    new Set(templates.map((t) => t.category.toLowerCase())),
+  ).sort();
+  if (categories.length > 1) {
+    for (const category of categories) {
+      if (seen.has(category)) continue;
+      seen.add(category);
+      options.push({ id: category, label: capitalize(category), kind: "category" });
+    }
   }
 
   const preferredFacetOrder = [
@@ -109,31 +120,21 @@ function buildFilterOptions(templates: TemplateSummary[]): FilterOption[] {
     "premium",
     "offer",
     "inverter",
+    "warm",
+    "bright",
   ];
-
-  const availableFacets = new Set<string>();
-  for (const template of templates) {
-    availableFacets.add(template.style.toLowerCase());
-    for (const tag of template.tags) {
-      availableFacets.add(tag.toLowerCase());
-    }
-  }
 
   for (const facet of preferredFacetOrder) {
     if (options.length >= 6) break;
-    if (!availableFacets.has(facet) || seen.has(facet)) continue;
-    seen.add(facet);
-    options.push({ id: facet, label: capitalize(facet), kind: "tag" });
+    if (seen.has(facet)) continue;
+    const count = templates.filter((t) => matchesFilter(t, facet)).length;
+    if (count > 0 && count < templates.length) {
+      seen.add(facet);
+      options.push({ id: facet, label: capitalize(facet), kind: "tag" });
+    }
   }
 
   return options;
-}
-
-function matchesFilter(template: TemplateSummary, activeFilter: string): boolean {
-  if (activeFilter === "all") return true;
-  if (template.category.toLowerCase() === activeFilter) return true;
-  if (template.style.toLowerCase() === activeFilter) return true;
-  return template.tags.some((tag) => tag.toLowerCase() === activeFilter);
 }
 
 function resolveTemplateFormat(template: TemplateSummary): FlyerFormat {
@@ -144,9 +145,14 @@ function resolveTemplateFormat(template: TemplateSummary): FlyerFormat {
 export function ReturningUserHome({
   flyers,
   templates,
+  isAuthenticated = true,
 }: {
   flyers: FlyerListItem[];
   templates: TemplateSummary[];
+  accountName?: string | null;
+  hasBrand?: boolean;
+  isAuthenticated?: boolean;
+  starterCredits?: number;
 }) {
   const router = useRouter();
   const [activeFilter, setActiveFilter] = React.useState<string>("all");
@@ -210,11 +216,20 @@ export function ReturningUserHome({
   }
 
   async function handleQuickUseTemplate(templateId: string) {
+    if (!isAuthenticated) {
+      router.push(`/auth?next=${encodeURIComponent(`/app/templates/${templateId}`)}`);
+      return;
+    }
+
     setActionError(null);
     setBusyTemplateId(templateId);
     const result = await createDesignAction({ templateId });
     setBusyTemplateId(null);
     if (!result.ok) {
+      if (result.error.code === "UNAUTHENTICATED") {
+        router.push(`/auth?next=${encodeURIComponent(`/app/templates/${templateId}`)}`);
+        return;
+      }
       setActionError(result.error.message);
       return;
     }
@@ -223,24 +238,24 @@ export function ReturningUserHome({
 
   return (
     <div className="flex w-full flex-col">
-      {/* Hero Band */}
-      <section className="flex w-full flex-col items-center bg-info-tint px-5 pb-8 pt-8 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-12">
-        <div className="mx-auto flex w-full max-w-[764px] flex-col items-center gap-3">
-          <h1 className="text-[clamp(2rem,1.4rem+2.4vw,3rem)] font-normal leading-[1.2] tracking-[-0.025em] text-foreground">
+      {/* Hero Band (Figma node 4219:3440) */}
+      <section className="flex w-full flex-col items-center bg-info-tint px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
+        <div className="mx-auto flex w-full max-w-[764px] flex-col items-center gap-2">
+          <h1 className="text-[clamp(2rem,1.45rem+2.2vw,3rem)] font-normal leading-[1.3] tracking-[-0.015em] text-foreground">
             What are you{" "}
-            <span className="text-brand-text">promoting</span> today?
+            <span className="text-brand">promoting</span> today?
           </h1>
-          <p className="max-w-prose text-body text-muted-foreground">
+          <p className="max-w-prose text-[16px] font-normal leading-[1.5] text-muted-foreground">
             Create a professional flyer for your business in minutes.
           </p>
         </div>
 
-        <div className="mt-6 flex w-full max-w-md flex-wrap items-center justify-center gap-3 sm:max-w-none sm:gap-4">
+        <div className="mt-5 flex w-full max-w-md flex-wrap items-center justify-center gap-4 sm:max-w-none">
           <Button
             asChild
             variant="brand"
             size="md"
-            className="h-12 min-w-[155px] px-6 text-small font-medium"
+            className="h-12 min-w-[155px] px-6 text-[14px] font-medium leading-[1.5]"
           >
             <Link href="/app/templates">
               <Plus className="size-5" strokeWidth={1.75} />
@@ -251,7 +266,7 @@ export function ReturningUserHome({
             asChild
             variant="outline"
             size="md"
-            className="h-12 min-w-[172px] bg-background px-6 text-small font-medium"
+            className="h-12 min-w-[172px] border border-border bg-background px-6 text-[14px] font-medium leading-[1.5] text-foreground ring-0 hover:bg-surface"
           >
             <Link href={continueHref}>
               <Plus className="size-5" strokeWidth={1.75} />
@@ -262,7 +277,7 @@ export function ReturningUserHome({
       </section>
 
       {/* Main Dashboard Sections */}
-      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-10 px-5 py-8 md:px-8 lg:px-10">
+      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 bg-background px-5 py-7 md:px-8 lg:px-10 lg:py-8">
         {actionError && (
           <p
             role="alert"
@@ -272,26 +287,29 @@ export function ReturningUserHome({
           </p>
         )}
 
-        {/* Recent Flyers Section */}
-        <section aria-labelledby="recent-flyers-heading" className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="recent-flyers-heading" className="text-h3 text-foreground">
+        {/* Recent Flyers Section (Figma node 4219:3448) */}
+        <section aria-labelledby="recent-flyers-heading" className="flex flex-col gap-3">
+          <div className="flex h-8 items-center justify-between gap-4">
+            <h2
+              id="recent-flyers-heading"
+              className="text-[20px] font-semibold leading-[1.25] text-foreground"
+            >
               Recent flyers
             </h2>
             <Link
               href="/app/flyers"
-              className="text-caption font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="text-[12px] font-normal leading-[1.25] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               View all
             </Link>
           </div>
 
           {flyers.length === 0 ? (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-[20px] bg-surface p-6 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-4 rounded-[16px] border border-border bg-surface px-6 py-5 sm:flex-row sm:items-center">
               <div className="flex flex-col gap-1">
-                <p className="text-callout text-foreground">No flyers yet</p>
-                <p className="text-small text-muted-foreground">
-                  Choose a template to create your first promotional flyer.
+                <p className="text-[14px] font-medium text-foreground">No flyers yet</p>
+                <p className="text-[13px] text-muted-foreground">
+                  Choose a template below to create your first promotional flyer.
                 </p>
               </div>
               <Button asChild variant="brand" size="sm">
@@ -308,16 +326,16 @@ export function ReturningUserHome({
                 return (
                   <article
                     key={flyer.id}
-                    className="group flex w-[232px] shrink-0 flex-col gap-2.5 sm:w-[256px]"
+                    className="group flex w-[236px] shrink-0 flex-col gap-2 sm:w-[256px]"
                   >
-                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[20px] border border-border bg-surface">
+                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface">
                       <Link
                         href={`/app/create/${flyer.id}`}
                         className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 rounded-[20px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
+                          className="pointer-events-none absolute inset-0 rounded-[16px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
                         />
                         <img
                           src={flyer.previewUrl ?? fallbackPreviewUrl}
@@ -337,7 +355,7 @@ export function ReturningUserHome({
                             : `Save ${flyer.title} to favorites`
                         }
                         onClick={() => toggleFavorite(flyer.id)}
-                        className="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full bg-background text-foreground shadow-1 transition-transform duration-150 hover:bg-surface active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
+                        className="absolute right-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-full border border-surface bg-background text-foreground shadow-1 transition-transform duration-150 hover:bg-surface active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Heart
                           className={cn(
@@ -349,10 +367,10 @@ export function ReturningUserHome({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="flex items-center justify-between gap-2 px-2">
                       <Link
                         href={`/app/create/${flyer.id}`}
-                        className="min-w-0 flex-1 truncate text-small font-medium text-foreground outline-none hover:text-brand-text focus-visible:ring-2 focus-visible:ring-ring"
+                        className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[1.5] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {flyer.title}
                       </Link>
@@ -363,7 +381,7 @@ export function ReturningUserHome({
                             type="button"
                             disabled={isBusy}
                             aria-label={`More actions for ${flyer.title}`}
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                           >
                             {isBusy ? (
                               <Loader2 className="size-4 animate-spin" />
@@ -395,7 +413,7 @@ export function ReturningUserHome({
                             className="flex items-center gap-2 text-small text-danger-text focus:bg-danger-tint focus:text-danger-text"
                           >
                             <Trash2 className="size-4" strokeWidth={1.75} />
-                            <span>Delete</span>
+                            <span>Delete flyer</span>
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -407,22 +425,25 @@ export function ReturningUserHome({
           )}
         </section>
 
-        {/* Explore Templates Section */}
+        {/* Explore Templates Section (Figma node 4219:3458) */}
         <section aria-labelledby="explore-templates-heading" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-4">
-              <h2 id="explore-templates-heading" className="text-h3 text-foreground">
+            <div className="flex h-8 items-center justify-between gap-4">
+              <h2
+                id="explore-templates-heading"
+                className="text-[20px] font-semibold leading-[1.25] text-foreground"
+              >
                 Explore templates
               </h2>
               <Link
                 href="/app/templates"
-                className="inline-flex items-center gap-1 text-caption font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-flex items-center gap-1 text-[12px] font-normal leading-[1.25] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <span>View all</span>
                 <ArrowRight className="size-3.5" strokeWidth={1.75} />
               </Link>
             </div>
-            <p className="text-caption text-muted-foreground">
+            <p className="text-[12px] font-normal leading-[1.25] text-muted-foreground">
               Find a design for your next promotion.
             </p>
           </div>
@@ -430,7 +451,7 @@ export function ReturningUserHome({
           <div
             role="group"
             aria-label="Filter designs by category"
-            className="flex items-center gap-3 overflow-x-auto pb-1"
+            className="flex items-center gap-4 overflow-x-auto pb-1"
           >
             {filterOptions.map((option) => {
               const selected = activeFilter === option.id;
@@ -442,9 +463,9 @@ export function ReturningUserHome({
                   aria-pressed={selected}
                   onClick={() => setActiveFilter(option.id)}
                   className={cn(
-                    "inline-flex h-11 shrink-0 items-center gap-2 rounded-[20px] border px-4 text-caption font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+                    "inline-flex h-11 shrink-0 items-center gap-2 rounded-[20px] border px-4 py-3 text-[12px] font-medium leading-[1.5] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
                     selected
-                      ? "border-primary bg-primary text-primary-foreground"
+                      ? "border-muted-foreground bg-inverse text-inverse-foreground"
                       : "border-border bg-background text-foreground hover:bg-surface",
                   )}
                 >
@@ -456,10 +477,13 @@ export function ReturningUserHome({
           </div>
         </section>
 
-        {/* Popular Designs Section */}
+        {/* Popular Designs Section (Figma node 4219:3472) */}
         <section aria-labelledby="popular-designs-heading" className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="popular-designs-heading" className="text-h3 text-foreground">
+          <div className="flex h-8 items-center justify-between gap-4">
+            <h2
+              id="popular-designs-heading"
+              className="text-[20px] font-semibold leading-[1.25] text-foreground"
+            >
               Popular designs
             </h2>
             <Link
@@ -468,7 +492,7 @@ export function ReturningUserHome({
                   ? "/app/templates"
                   : `/app/templates?category=${encodeURIComponent(activeFilter)}`
               }
-              className="inline-flex items-center gap-1 text-caption font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex items-center gap-1 text-[12px] font-normal leading-[1.25] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span>View all</span>
               <ArrowRight className="size-3.5" strokeWidth={1.75} />
@@ -476,7 +500,7 @@ export function ReturningUserHome({
           </div>
 
           {visibleTemplates.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 rounded-[20px] bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col items-start gap-3 rounded-[16px] border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-small text-muted-foreground">
                 No designs match that filter right now.
               </p>
@@ -498,16 +522,16 @@ export function ReturningUserHome({
                 return (
                   <article
                     key={`${template.id}@${template.version}`}
-                    className="group flex w-[196px] shrink-0 flex-col gap-2.5 sm:w-[209px]"
+                    className="group flex w-[196px] shrink-0 flex-col gap-2 sm:w-[209px]"
                   >
                     <Link
                       href={`/app/templates/${template.id}`}
                       data-testid={`home-template-${template.id}`}
-                      className="relative block aspect-[4/5] w-full overflow-hidden rounded-[20px] border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="relative block aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-[20px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
+                        className="pointer-events-none absolute inset-0 rounded-[16px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
                       />
                       <img
                         src={`/api/templates/${template.id}/preview?format=${primaryFormat}`}
@@ -518,10 +542,10 @@ export function ReturningUserHome({
                       />
                     </Link>
 
-                    <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="flex items-center justify-between gap-2 px-1">
                       <Link
                         href={`/app/templates/${template.id}`}
-                        className="min-w-0 flex-1 truncate text-small font-medium text-foreground outline-none hover:text-brand-text focus-visible:ring-2 focus-visible:ring-ring"
+                        className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[1.4] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {template.title}
                       </Link>
@@ -532,7 +556,7 @@ export function ReturningUserHome({
                             type="button"
                             disabled={isBusy}
                             aria-label={`More actions for ${template.title}`}
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                           >
                             {isBusy ? (
                               <Loader2 className="size-4 animate-spin" />

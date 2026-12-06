@@ -37,7 +37,7 @@ export default async function Home() {
         accountName={accountName}
         isAuthenticated
       >
-        <ReturningUserHome flyers={flyers} templates={templates} />
+        <ReturningUserHome flyers={flyers} templates={templates} isAuthenticated />
       </AppShell>
     );
   }
@@ -49,7 +49,7 @@ export default async function Home() {
       accountName={null}
       isAuthenticated={false}
     >
-      <ReturningUserHome flyers={[]} templates={templates} />
+      <ReturningUserHome flyers={[]} templates={templates} isAuthenticated={false} />
     </AppShell>
   );
 }
