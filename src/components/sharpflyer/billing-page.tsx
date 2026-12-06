@@ -205,12 +205,12 @@ export function BillingPage({
                 <span className="absolute left-0 size-6 rounded-full bg-danger" />
                 <span className="absolute left-3 size-6 rounded-full bg-warning" />
               </span>
-              <span className="text-[16px] text-foreground">****1234</span>
+              <span className="text-[18px] text-foreground">****1234</span>
               <Button
                 type="button"
                 variant="brand"
                 size="sm"
-                className="ml-auto h-7 px-3 text-[10px]"
+                className="ml-auto shrink-0"
                 onClick={() => setPaymentMethodMessage("Choose a credit pack below to securely update your payment method with Paystack.")}
               >
                 Update
