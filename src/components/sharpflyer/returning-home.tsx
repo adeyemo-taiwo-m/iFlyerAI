@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -39,6 +40,52 @@ import { cn } from "@/lib/utils";
 const FAVORITES_STORAGE_KEY = "sharpflyer:favorite-flyers:v1";
 const FAVORITES_CHANGE_EVENT = "sharpflyer:favorites-changed";
 const EMPTY_FAVORITES_RAW = "[]";
+
+type SampleRecentFlyer = {
+  id: string;
+  title: string;
+  imageSrc: string;
+  href: string;
+};
+
+const SAMPLE_RECENT_FLYERS: SampleRecentFlyer[] = [
+  {
+    id: "sample-birthday",
+    title: "Vic Birthday Design Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("Birthday.png")}`,
+    href: "/app/templates",
+  },
+  {
+    id: "sample-cleaning",
+    title: "Home Washing Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("Claning Design.png")}`,
+    href: "/app/templates",
+  },
+  {
+    id: "sample-quickbite",
+    title: "Food App Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("QuickBite launch.png")}`,
+    href: "/app/templates",
+  },
+  {
+    id: "sample-celebration",
+    title: "Celebration Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("\u00C0J\u1ECCY\u1ECC\u0300 \u00CCB\u00C1\u1E62EP\u1ECC\u0300.png")}`,
+    href: "/app/templates",
+  },
+  {
+    id: "sample-dinner-award",
+    title: "Dinner Award Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("Dinner and Award Night Main flyer.png")}`,
+    href: "/app/templates",
+  },
+  {
+    id: "sample-solar-energy",
+    title: "Solar Energy Flyer",
+    imageSrc: `/flyers-images/${encodeURIComponent("Solar Energy.png")}`,
+    href: "/app/templates",
+  },
+];
 
 function subscribeFavorites(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
@@ -305,16 +352,97 @@ export function ReturningUserHome({
           </div>
 
           {flyers.length === 0 ? (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-[16px] border border-border bg-surface px-6 py-5 sm:flex-row sm:items-center">
-              <div className="flex flex-col gap-1">
-                <p className="text-[14px] font-medium text-foreground">No flyers yet</p>
-                <p className="text-[13px] text-muted-foreground">
-                  Choose a template below to create your first promotional flyer.
-                </p>
-              </div>
-              <Button asChild variant="brand" size="sm">
-                <Link href="/app/templates">Choose a design</Link>
-              </Button>
+            <div className="flex gap-4 overflow-x-auto pb-2">
+              {SAMPLE_RECENT_FLYERS.map((sample) => {
+                const isFavorite = favoriteIds.includes(sample.id);
+
+                return (
+                  <article
+                    key={sample.id}
+                    className="group flex w-[236px] shrink-0 flex-col gap-2 sm:w-[256px]"
+                  >
+                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface">
+                      <Link
+                        href={sample.href}
+                        className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-[1] rounded-[16px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
+                        />
+                        <Image
+                          src={sample.imageSrc}
+                          alt={`${sample.title} preview`}
+                          fill
+                          sizes="(max-width: 640px) 236px, 256px"
+                          className="object-cover"
+                        />
+                      </Link>
+
+                      <button
+                        type="button"
+                        aria-pressed={isFavorite}
+                        aria-label={
+                          isFavorite
+                            ? `Remove ${sample.title} from favorites`
+                            : `Save ${sample.title} to favorites`
+                        }
+                        onClick={() => toggleFavorite(sample.id)}
+                        className="absolute right-3.5 top-3.5 z-[2] inline-flex size-8 items-center justify-center rounded-full border border-surface bg-background text-foreground shadow-1 transition-transform duration-150 hover:bg-surface active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Heart
+                          className={cn(
+                            "size-4",
+                            isFavorite && "fill-current text-danger-text",
+                          )}
+                          strokeWidth={1.75}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 px-2">
+                      <Link
+                        href={sample.href}
+                        className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[1.5] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {sample.title}
+                      </Link>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`More actions for ${sample.title}`}
+                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem asChild>
+                            <Link
+                              href={sample.href}
+                              className="flex items-center gap-2 text-small"
+                            >
+                              <ExternalLink className="size-4" strokeWidth={1.75} />
+                              <span>Start similar design</span>
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <Link
+                              href="/app/create"
+                              className="flex items-center gap-2 text-small"
+                            >
+                              <Plus className="size-4" strokeWidth={1.75} />
+                              <span>Create new flyer</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <div className="flex gap-4 overflow-x-auto pb-2">

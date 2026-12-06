@@ -55,10 +55,10 @@ const MOBILE_TABS = [
 const DESKTOP_NAV = [
   { href: "/app", label: "Home", icon: Home, matchExact: true },
   { href: "/app/templates", label: "Templates", icon: LayoutTemplate, matchExact: false },
-  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
   { href: "/app/create", label: "Create", icon: Sparkles, matchExact: false },
   { href: "/app/flyers", label: "My flyers", icon: Images, matchExact: false },
   { href: "/app/brand", label: "Brand", icon: Palette, matchExact: false },
+  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
 ] as const;
 
 function resolvePageTitle(pathname: string): {
@@ -73,7 +73,7 @@ function resolvePageTitle(pathname: string): {
     return { title: "Edit flyer", backHref: "/app/templates", isEditor: true };
   }
   if (pathname === "/app/create") {
-    return { title: "Create flyer", backHref: "/app/templates", isEditor: false };
+    return { title: "Create", backHref: "/app/templates", isEditor: false };
   }
   if (pathname.startsWith("/app/templates/")) {
     return { title: "Design details", backHref: "/app/templates", isEditor: false };

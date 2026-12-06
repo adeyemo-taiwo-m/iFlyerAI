@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Credit badge component (Design System 10.4):
- * - Pill in the app bar: `Coins` icon (16px) + tabular count ("12"), `callout`, `surface` background, height 36.
+ * - Pill in the app bar: `Coins` icon (16px) + tabular count and label, white background, height 32.
  * - Low state (3 or fewer): `warning-tint` background and `warning` text.
  * - Empty state (0): `danger-tint` and `danger-text`.
  * - Tapping opens a sheet showing balance, action costs, and a link to billing.
@@ -49,7 +49,7 @@ export function CreditBadge({
           data-testid="credit-badge"
           data-state={isEmpty ? "empty" : isLow ? "low" : "normal"}
           className={cn(
-            "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[12px] font-semibold leading-[1.25] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+            "inline-flex h-8 min-w-[96px] items-center justify-center gap-2 whitespace-nowrap rounded-full border px-3 text-caption font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
             isEmpty
               ? "border-transparent bg-danger-tint text-danger-text"
               : isLow
@@ -65,10 +65,10 @@ export function CreditBadge({
             )}
             strokeWidth={1.75}
           />
-          <span className="tabular font-semibold" data-testid="credit-badge-count">
+          <span className="tabular" data-testid="credit-badge-count">
             {balance}
           </span>
-          <span className="hidden font-semibold sm:inline">
+          <span>
             {balance === 1 ? "credit" : "credits"}
           </span>
         </button>
