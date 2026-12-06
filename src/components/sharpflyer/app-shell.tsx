@@ -79,7 +79,7 @@ function resolvePageTitle(pathname: string): {
     return { title: "Design details", backHref: "/app/templates", isEditor: false };
   }
   if (pathname.startsWith("/app/templates")) {
-    return { title: "Templates", isEditor: false };
+    return { title: "", isEditor: false };
   }
   if (pathname.startsWith("/app/flyers")) {
     return { title: "", isEditor: false };
@@ -261,14 +261,14 @@ export function AppShell({
         <div
           className={cn(
             "flex min-w-0 flex-1 flex-col lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60",
-            isHomeRoute ? "bg-home-hero" : "bg-background",
+            "bg-home-hero",
           )}
         >
           {/* Top App Bar (56px mobile / 64px desktop) */}
           <header
             className={cn(
               "sticky top-0 z-10 flex shrink-0 px-5 lg:px-10",
-              isHomeRoute ? "bg-transparent" : "bg-background",
+              "bg-transparent",
             )}
           >
             <div className="relative flex h-14 w-full items-center justify-between gap-4 lg:h-16">

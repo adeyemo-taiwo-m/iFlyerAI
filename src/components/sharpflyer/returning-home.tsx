@@ -321,7 +321,7 @@ export function ReturningUserHome({
             size="md"
             className="h-12 min-w-[155px] px-6 text-[14px] font-medium leading-[1.5]"
           >
-            <Link href="/app/templates">
+            <Link href="/app/create">
               <Plus className="size-5" strokeWidth={1.75} />
               <span>Create flyer</span>
             </Link>
