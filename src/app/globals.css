@@ -428,7 +428,7 @@
     var(--color-primary-50) 32%,
     var(--color-base-white) 100%
   );
-  --home-hero-height: 560px;
+  --home-hero-height: 420px;
   --border: var(--color-neutral-300);
   --border-strong: var(--color-neutral-400);
   --input: var(--input-bg);

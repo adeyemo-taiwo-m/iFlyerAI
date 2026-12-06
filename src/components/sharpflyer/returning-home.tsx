@@ -277,7 +277,7 @@ export function ReturningUserHome({
       </section>
 
       {/* Main Dashboard Sections */}
-      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 bg-background px-5 py-7 md:px-8 lg:px-10 lg:py-8">
+      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 bg-transparent px-5 py-7 md:px-8 lg:px-10 lg:py-8">
         {actionError && (
           <p
             role="alert"
