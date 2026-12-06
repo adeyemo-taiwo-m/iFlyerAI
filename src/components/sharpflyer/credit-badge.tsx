@@ -49,26 +49,22 @@ export function CreditBadge({
           data-testid="credit-badge"
           data-state={isEmpty ? "empty" : isLow ? "low" : "normal"}
           className={cn(
-            "inline-flex h-8 min-w-[96px] items-center justify-center gap-2 whitespace-nowrap rounded-full border px-3 text-caption font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+            "inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold leading-[1.25] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
             isEmpty
               ? "border-transparent bg-danger-tint text-danger-text"
-              : isLow
-                ? "border-transparent bg-warning-tint text-warning"
-                : "border-border bg-[var(--color-base-white)] text-foreground hover:bg-surface",
+              : "border-border bg-[var(--color-base-white)] text-foreground hover:bg-surface",
             className,
           )}
         >
           <Coins
             className={cn(
               "size-4 shrink-0",
-              !isEmpty && !isLow && "text-brand",
+              !isEmpty && "text-brand",
             )}
             strokeWidth={1.75}
           />
-          <span className="tabular" data-testid="credit-badge-count">
-            {balance}
-          </span>
-          <span>
+          <span className="tabular font-semibold">
+            <span data-testid="credit-badge-count">{balance}</span>{" "}
             {balance === 1 ? "credit" : "credits"}
           </span>
         </button>
