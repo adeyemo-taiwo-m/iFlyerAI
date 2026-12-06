@@ -34,35 +34,45 @@ export function UploadDropzone({
 
   if (state.status === "done") {
     return (
-      <div className="flex items-center gap-3 rounded-[20px] bg-surface p-3">
+      <div className="flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-[20px] bg-surface p-3">
         {state.previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={state.previewUrl} alt="" className="size-16 rounded-xl object-contain bg-background" />
+          <img
+            src={state.previewUrl}
+            alt=""
+            className="size-14 shrink-0 rounded-xl bg-background object-contain"
+          />
         ) : (
-          <span className="inline-flex size-16 items-center justify-center rounded-xl bg-background text-muted-foreground">
+          <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-xl bg-background text-muted-foreground">
             <ImagePlus className="size-6" />
           </span>
         )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-callout text-foreground">{state.fileName ?? title}</p>
-          {state.sizeBytes !== undefined && (
-            <p className="text-caption text-muted-foreground">{formatBytes(state.sizeBytes)}</p>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <label htmlFor={inputId} className="inline-flex">
-            <span className="inline-flex h-9 cursor-pointer items-center rounded-full px-3 text-small text-foreground hover:bg-surface-2 focus-within:ring-2 focus-within:ring-ring">
-              Replace
-            </span>
-          </label>
-          <button
-            type="button"
-            aria-label={`Remove ${kind === "logo" ? "logo" : "product image"}`}
-            className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-danger-tint hover:text-danger-text focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={onRemove}
-          >
-            <Trash2 className="size-4" />
-          </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <p className="min-w-0 truncate text-callout text-foreground">
+              {state.fileName ?? title}
+            </p>
+            {state.sizeBytes !== undefined && (
+              <span className="shrink-0 text-caption text-muted-foreground">
+                {formatBytes(state.sizeBytes)}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label htmlFor={inputId} className="inline-flex">
+              <span className="inline-flex h-8 cursor-pointer items-center rounded-full bg-background px-3 text-caption font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-surface-2 focus-within:ring-2 focus-within:ring-ring">
+                Replace
+              </span>
+            </label>
+            <button
+              type="button"
+              aria-label={`Remove ${kind === "logo" ? "logo" : "product image"}`}
+              className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-danger-tint hover:text-danger-text focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={onRemove}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
         </div>
         <input
           id={inputId}
@@ -133,7 +143,7 @@ export function UploadDropzone({
     >
       <Upload className="size-6 text-muted-foreground" />
       <span className="text-callout text-foreground">{title}</span>
-      <span className="text-caption text-muted-foreground">{hint}</span>
+      {kind !== "logo" && <span className="text-caption text-muted-foreground">{hint}</span>}
       <input
         id={inputId}
         type="file"

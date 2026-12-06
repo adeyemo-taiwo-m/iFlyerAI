@@ -230,8 +230,8 @@ export function BrandProfile({
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="w-[190px] shrink-0">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="w-full shrink-0 sm:w-[256px]">
                 <BrandLogoUpload
                   assetId={logoAssetId}
                   previewUrl={logoUrl}
@@ -243,6 +243,7 @@ export function BrandProfile({
               </div>
               <p className="min-w-0 flex-1 text-caption text-muted-foreground">
                 Use a PNG, JPG, SVG, or WebP logo with a transparent background, minimum 400 × 400 px.
+                <span className="mt-1 block">Maximum file size: 5 MB.</span>
               </p>
             </div>
           </section>
