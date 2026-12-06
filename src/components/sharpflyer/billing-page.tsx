@@ -198,7 +198,7 @@ export function BillingPage({
           </div>
         </SummaryCard>
 
-        <SummaryCard label="Payment method" labelClassName="px-4 pb-2 pt-1 text-[10px]">
+        <SummaryCard label="Payment method">
           <div className="flex min-h-[120px] flex-col justify-between gap-4 p-1">
             <div className="flex items-center gap-3">
               <span className="relative flex size-7 shrink-0 items-center" aria-hidden="true">
@@ -223,7 +223,7 @@ export function BillingPage({
                 aria-label="Automatically buy credits"
                 className="h-6 w-11 [&>span]:size-5"
               />
-              <span className="text-[10px] leading-[1.25] text-muted-foreground">
+              <span className="text-[16px] leading-[1.25] text-muted-foreground">
                 {autoBuy ? "Automatically buys 20 credits when balance drops below 3" : "Automatic credit top-ups are off"}
               </span>
             </div>
@@ -385,17 +385,15 @@ export function BillingPage({
 function SummaryCard({
   label,
   className,
-  labelClassName,
   children,
 }: {
   label: string;
   className?: string;
-  labelClassName?: string;
   children: React.ReactNode;
 }) {
   return (
     <section className={cn("flex min-w-0 flex-1 flex-col rounded-[28px] bg-surface p-3", className)}>
-      <h2 className={cn("px-4 pb-3 pt-2 text-[16px] text-muted-foreground", labelClassName)}>{label}</h2>
+      <h2 className="px-4 pb-3 pt-2 text-[16px] text-muted-foreground">{label}</h2>
       <div className="flex flex-1 flex-col justify-center rounded-[22px] bg-background p-5 md:p-6">{children}</div>
     </section>
   );
