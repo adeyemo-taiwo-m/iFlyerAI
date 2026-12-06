@@ -162,7 +162,7 @@ export function CreateFlyerPage({
           <h2 id="description-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             2. Describe your flyer
           </h2>
-          <div className="mt-4 overflow-hidden rounded-[18px] border border-border-strong bg-background focus-within:border-brand focus-within:ring-2 focus-within:ring-primary-200">
+          <div className="mt-4 overflow-hidden rounded-[18px] border border-border-strong bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--input-border-active)] focus-within:ring-2 focus-within:ring-[var(--color-primary-200)]">
             <Textarea
               id="flyer-description"
               value={description}
