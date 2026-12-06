@@ -2,6 +2,10 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import { createAppError, type AppError } from "@/lib/errors";
+import {
+  getUploadedFlyerTemplate,
+  getUploadedFlyerTemplateEntry,
+} from "@/lib/uploaded-flyer-catalog";
 import { err, ok, type Result } from "@/types/result";
 import { TemplateSchema, type Template } from "@/schemas/template";
 
@@ -18,6 +22,26 @@ export async function loadTemplate(
 ): Promise<Result<LoadedTemplate, AppError>> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(templateId)) {
     return err(createAppError("VALIDATION_FAILED", `Template id ${templateId} is invalid.`));
+  }
+
+  const uploadedTemplate = getUploadedFlyerTemplate(templateId);
+  if (uploadedTemplate) {
+    const uploadedEntry = getUploadedFlyerTemplateEntry(templateId);
+    if (requestedVersion !== undefined && requestedVersion !== uploadedTemplate.meta.version) {
+      return err(
+        createAppError(
+          "NOT_FOUND",
+          `Template ${templateId} version ${requestedVersion} was not found.`,
+        ),
+      );
+    }
+
+    const uploadedAssetPath = resolve(process.cwd(), uploadedEntry!.assetPath);
+    return ok({
+      template: uploadedTemplate,
+      directory: resolve(process.cwd(), "public", "flyers-images"),
+      path: uploadedAssetPath,
+    });
   }
 
   const templateDirectory = join(templateRoot, templateId);

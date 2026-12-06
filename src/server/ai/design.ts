@@ -31,11 +31,11 @@ import { err, ok, type Result } from "@/types/result";
 const DESIGN_TIMEOUT_MS = 8_000;
 
 const ARCHETYPE_TEMPLATE_MAP: Record<(typeof APPROVED_LAYOUT_ARCHETYPES)[number], string> = {
-  "hero-product": "solar-bold-001",
-  "price-badge": "solar-clean-002",
-  "split-photo": "solar-dark-003",
-  "bold-type": "solar-premium-015",
-  "list-offer": "solar-minimal-004",
+  "hero-product": "uploaded-solar-energy",
+  "price-badge": "uploaded-quickbite",
+  "split-photo": "uploaded-birthday",
+  "bold-type": "uploaded-dinner-award",
+  "list-offer": "uploaded-programme",
 };
 
 const ARCHETYPE_SLOTS: Record<(typeof APPROVED_LAYOUT_ARCHETYPES)[number], readonly string[]> = {
@@ -161,12 +161,16 @@ async function resolveDesign(spec: unknown): Promise<Result<ResolvedDesign, AppE
   const templateRes = await loadTemplate(templateId);
   if (!templateRes.ok) return err(createAppError("AI_INVALID_OUTPUT", "The selected design archetype is unavailable."));
   const template = templateRes.value.template;
-  const palette = template.palettes.find((candidate) => candidate.id === parsed.data.paletteId);
-  if (!palette || !template.meta.license.fonts.includes(parsed.data.fonts.heading) || !template.meta.license.fonts.includes(parsed.data.fonts.body)) {
+  if (!template.meta.license.fonts.includes(parsed.data.fonts.heading)) {
     return err(createAppError("AI_INVALID_OUTPUT", "The design selected an unapproved palette or font."));
   }
 
-  return ok({ spec: parsed.data, templateId, templateVersion: template.meta.version, themeId: palette.id });
+  return ok({
+    spec: parsed.data,
+    templateId,
+    templateVersion: template.meta.version,
+    themeId: template.palettes[0]?.id ?? "uploaded-default",
+  });
 }
 
 function parsePatch(raw: unknown): Result<DesignRevisionPatch, AppError> {

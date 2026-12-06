@@ -9,7 +9,7 @@ function argument(name: string, fallback?: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : fallback;
 }
 
-const template = argument("template", "solar-bold-001")!;
+const template = argument("template", "uploaded-solar-energy")!;
 const fixture = argument("fixture", "normal")!;
 const format = argument("format", "ig_post") as "ig_post" | "status";
 const output = argument("output", resolve(process.cwd(), "render-worker", "output", `${template}-${fixture}-${format}.png`))!;

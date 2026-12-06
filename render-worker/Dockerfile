@@ -7,7 +7,7 @@ RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY src ./src
 COPY render-worker/src ./render-worker/src
-COPY templates ./templates
+COPY public ./public
 
 ENV NODE_ENV=production
 EXPOSE 4100

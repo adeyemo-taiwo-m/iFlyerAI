@@ -1,6 +1,8 @@
-import { resolve } from "node:path";
-
-import { createAppError, type AppError } from "@/lib/errors";
+import type { AppError } from "@/lib/errors";
+import {
+  createUploadedFlyerTemplate,
+  UPLOADED_FLYER_TEMPLATES,
+} from "@/lib/uploaded-flyer-catalog";
 import type { FlyerFormat } from "@/schemas/format";
 import type { Template } from "@/schemas/template";
 import {
@@ -9,9 +11,8 @@ import {
   type CoreDataStoreState,
 } from "@/server/db/client";
 import { loadTemplate, type LoadedTemplate } from "@/server/templates/load";
-import { validateTemplates } from "@/server/templates/validate";
 import type { TemplateRow } from "@/types/database";
-import { err, ok, type Result } from "@/types/result";
+import { ok, type Result } from "@/types/result";
 
 export { loadTemplate, type LoadedTemplate } from "@/server/templates/load";
 export {
@@ -31,6 +32,7 @@ export type TemplateSummary = {
   palettes: Template["palettes"];
   license: Template["meta"]["license"];
   definitionHash: string;
+  imageSrc: string;
 };
 
 export type ListTemplatesFilters = {
@@ -40,27 +42,21 @@ export type ListTemplatesFilters = {
 };
 
 /**
- * Validates all templates in `templates/` and upserts their metadata into the `templates` table.
- * Enforces immutability: if an already-published `id@version` hash changes, sync fails.
+ * Registers the uploaded flyer catalog in the in-memory metadata store.
+ * The app no longer depends on a deleted templates/ directory.
  */
 export async function syncTemplates(options?: {
   templateRoot?: string;
   state?: CoreDataStoreState;
 }): Promise<Result<TemplateRow[], AppError>> {
-  const templateRoot = options?.templateRoot ?? resolve(process.cwd(), "templates");
   const state = options?.state ?? getDefaultCoreDataStoreState();
-
-  const report = await validateTemplates(templateRoot);
-  if (report.issues.length > 0) {
-    const details = report.issues.map((i) => `${i.path}: ${i.message}`).join("; ");
-    return err(createAppError("VALIDATION_FAILED", `Template validation failed: ${details}`));
-  }
 
   const serviceRepo = new CoreRepository({ role: "service_role" }, state);
   const synced: TemplateRow[] = [];
 
-  for (const item of report.templates) {
-    const { meta, formats } = item.template;
+  for (const entry of UPLOADED_FLYER_TEMPLATES) {
+    const template = createUploadedFlyerTemplate(entry);
+    const { meta, formats } = template;
     const upsertRes = serviceRepo.upsertTemplate({
       id: meta.id,
       version: meta.version,
@@ -71,7 +67,7 @@ export async function syncTemplates(options?: {
       formats: Object.keys(formats) as FlyerFormat[],
       status: "published",
       license: meta.license,
-      definition_hash: item.hash,
+      definition_hash: `uploaded:${meta.id}@${meta.version}`,
     });
     if (!upsertRes.ok) return upsertRes;
     synced.push(upsertRes.value);
@@ -85,33 +81,14 @@ export async function syncTemplates(options?: {
  */
 export async function listTemplates(
   filters: ListTemplatesFilters = {},
-  options?: { templateRoot?: string; state?: CoreDataStoreState },
+  _options?: { templateRoot?: string; state?: CoreDataStoreState },
 ): Promise<Result<TemplateSummary[], AppError>> {
-  const templateRoot = options?.templateRoot ?? resolve(process.cwd(), "templates");
-  const state = options?.state ?? getDefaultCoreDataStoreState();
-
-  // Ensure templates are synced in memory if the store is empty
-  if (state.templates.size === 0) {
-    const syncRes = await syncTemplates({ templateRoot, state });
-    if (!syncRes.ok) return syncRes;
-  }
-
-  const report = await validateTemplates(templateRoot);
-  if (report.issues.length > 0) {
-    return err(createAppError("VALIDATION_FAILED", "One or more templates failed validation."));
-  }
-
   const normalizedCategory = filters.category?.trim().toLowerCase();
   const normalizedSearch = filters.search?.trim().toLowerCase();
-
-  const latestById = new Map<string, (typeof report.templates)[number]>();
-  for (const validated of report.templates) {
-    const current = latestById.get(validated.template.meta.id);
-    if (!current || validated.template.meta.version > current.template.meta.version) latestById.set(validated.template.meta.id, validated);
-  }
   const summaries: TemplateSummary[] = [];
-  for (const validated of latestById.values()) {
-    const { meta, formats, palettes } = validated.template;
+  for (const entry of UPLOADED_FLYER_TEMPLATES) {
+    const template = createUploadedFlyerTemplate(entry);
+    const { meta, formats, palettes } = template;
     const supportedFormats = Object.keys(formats) as FlyerFormat[];
 
     if (normalizedCategory && meta.category.toLowerCase() !== normalizedCategory) {
@@ -141,7 +118,8 @@ export async function listTemplates(
       formats: supportedFormats,
       palettes,
       license: meta.license,
-      definitionHash: validated.hash,
+      definitionHash: `uploaded:${meta.id}@${meta.version}`,
+      imageSrc: entry.imageSrc,
     });
   }
 

@@ -9,6 +9,7 @@ import { CRITICAL_FIELD_KEYS } from "../../../src/schemas/critical";
 import { FlyerContentSchema, type FlyerContent } from "../../../src/schemas/flyer";
 import { formatCurrency } from "../../../src/lib/money";
 import { formatPhoneDisplay } from "../../../src/lib/phone";
+import { getUploadedFlyerAsset } from "../../../src/lib/uploaded-flyer-catalog";
 import { loadTemplate } from "../../../src/server/templates/load";
 import type { RenderIssue, RenderRequest } from "../../../src/types/render";
 import type { Template, TemplateRegion } from "../../../src/schemas/template";
@@ -169,6 +170,43 @@ export async function renderFlyer(request: RenderRequest, options: RenderOptions
   const format = template.formats[request.format];
   if (!format) {
     return { ok: false, warnings, errors: [renderIssue("FORMAT_UNSUPPORTED", `${request.format} is not available in this template.`)], metrics: { durationMs: Date.now() - started, minFontSizeUsed: 0 } };
+  }
+
+  const uploadedAsset = getUploadedFlyerAsset(request.templateId);
+  if (uploadedAsset) {
+    try {
+      const source = await readAsset(uploadedAsset.assetPath);
+      const width = format.width * request.scale;
+      const height = format.height * request.scale;
+      const resized = sharp(source.data).resize({
+        width,
+        height,
+        fit: "cover",
+        position: "centre",
+      });
+      const output = options.output ?? request.fileType ?? "png";
+      const outputBuffer = output === "jpg"
+        ? await resized.jpeg({ quality: 92 }).toBuffer()
+        : await resized.png().toBuffer();
+
+      return {
+        ok: true,
+        outputBuffer,
+        warnings,
+        errors,
+        metrics: {
+          durationMs: Date.now() - started,
+          minFontSizeUsed: 0,
+        },
+      };
+    } catch {
+      return {
+        ok: false,
+        warnings,
+        errors: [renderIssue("TEMPLATE_ASSET_UNAVAILABLE", `${uploadedAsset.title} could not be loaded.`)],
+        metrics: { durationMs: Date.now() - started, minFontSizeUsed: 0 },
+      };
+    }
   }
 
   const palette = template.palettes.find((candidate) => candidate.id === request.themeId)?.roles ?? template.palettes[0].roles;

@@ -16,49 +16,33 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { TemplateSummary } from "@/server/templates";
+import { getUploadedFlyerTemplateEntry } from "@/lib/uploaded-flyer-catalog";
 import { cn } from "@/lib/utils";
 
 type InspirationCard = {
   title: string;
   image: string;
   alt: string;
-  fallbackTemplateId: string;
+  templateId: string;
 };
 
-const INSPIRATION_CARDS: InspirationCard[] = [
-  {
-    title: "Food App Flyer",
-    image: "/flyers-images/QuickBite.png",
-    alt: "Food promotion flyer inspiration",
-    fallbackTemplateId: "solar-coral-005",
-  },
-  {
-    title: "Solar Flyer",
-    image: "/flyers-images/Solar.png",
-    alt: "Solar promotion flyer inspiration",
-    fallbackTemplateId: "solar-clean-002",
-  },
-  {
-    title: "Dinner Award Flyer",
-    image: "/flyers-images/Dinner and Award Night Main flyer.png",
-    alt: "Dinner and award event flyer inspiration",
-    fallbackTemplateId: "solar-premium-015",
-  },
-];
+const INSPIRATION_TEMPLATE_IDS = [
+  "uploaded-quickbite",
+  "uploaded-solar-energy",
+  "uploaded-dinner-award",
+] as const;
 
-export function CreateFlyerPage({
-  templates,
-  templatesError,
-}: {
-  templates: TemplateSummary[];
-  templatesError: string | null;
-}) {
+const INSPIRATION_CARDS: InspirationCard[] = INSPIRATION_TEMPLATE_IDS.flatMap((templateId) => {
+  const entry = getUploadedFlyerTemplateEntry(templateId);
+  return entry
+    ? [{ title: entry.title, image: entry.imageSrc, alt: entry.alt, templateId: entry.id }]
+    : [];
+});
+
+export function CreateFlyerPage() {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const [selectedTemplateId, setSelectedTemplateId] = React.useState(() =>
-    resolveTemplateId(INSPIRATION_CARDS[0]!.fallbackTemplateId, templates),
-  );
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState(INSPIRATION_CARDS[0]!.templateId);
   const [description, setDescription] = React.useState("");
   const [applyBrandKit, setApplyBrandKit] = React.useState(true);
   const [photoName, setPhotoName] = React.useState<string | null>(null);
@@ -66,7 +50,7 @@ export function CreateFlyerPage({
   const [error, setError] = React.useState<string | null>(null);
 
   function selectCard(card: InspirationCard) {
-    setSelectedTemplateId(resolveTemplateId(card.fallbackTemplateId, templates));
+    setSelectedTemplateId(card.templateId);
   }
 
   async function handleGenerate(event: React.FormEvent<HTMLFormElement>) {
@@ -108,8 +92,7 @@ export function CreateFlyerPage({
 
           <div className="mt-4 flex gap-3 overflow-x-auto pb-2 md:gap-4 lg:overflow-visible">
             {INSPIRATION_CARDS.map((card) => {
-              const templateId = resolveTemplateId(card.fallbackTemplateId, templates);
-              const selected = selectedTemplateId === templateId;
+              const selected = selectedTemplateId === card.templateId;
 
               return (
                 <button
@@ -221,11 +204,11 @@ export function CreateFlyerPage({
           </div>
         </section>
 
-        {(templatesError || error) && (
+        {error && (
           <Alert variant="danger" className="mt-6">
             <div>
-              <AlertTitle>{templatesError ? "Templates are unavailable" : "Could not start the flyer"}</AlertTitle>
-              <AlertDescription>{templatesError ?? error}</AlertDescription>
+              <AlertTitle>Could not start the flyer</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
             </div>
           </Alert>
         )}
@@ -235,7 +218,7 @@ export function CreateFlyerPage({
           variant="brand"
           size="xl"
           className="mt-8 w-full"
-          disabled={submitting || !description.trim() || Boolean(templatesError)}
+          disabled={submitting || !description.trim()}
         >
           {submitting && <Loader2 className="animate-spin" />}
           {submitting ? "Opening editor…" : "Generate flyer"}
@@ -243,9 +226,4 @@ export function CreateFlyerPage({
       </form>
     </div>
   );
-}
-
-function resolveTemplateId(preferredId: string, templates: TemplateSummary[]): string {
-  if (templates.some((template) => template.id === preferredId)) return preferredId;
-  return templates[0]?.id ?? preferredId;
 }

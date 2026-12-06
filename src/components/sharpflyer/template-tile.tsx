@@ -1,11 +1,17 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ExternalLink, MoreHorizontal, Plus } from "lucide-react";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { FORMAT_SIZES, type FlyerFormat } from "@/schemas/format";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { getTemplateFlyerPreview } from "@/lib/template-flyer-previews";
 import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
 
@@ -21,10 +27,9 @@ export function TemplateTile({
   className?: string;
 }) {
   const [loaded, setLoaded] = React.useState(false);
-  const primaryFormat: FlyerFormat = template.formats.includes("ig_post")
-    ? "ig_post"
-    : (template.formats[0] ?? "ig_post");
-  const dimensions = FORMAT_SIZES[primaryFormat];
+  const mapped = getTemplateFlyerPreview(template.id);
+  const displayTitle = mapped?.title ?? template.title;
+  const flyerImageSrc = mapped?.imageSrc ?? template.imageSrc;
   const detailHref = `/app/templates/${template.id}`;
 
   function handleClick(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -49,24 +54,21 @@ export function TemplateTile({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[1] rounded-[20px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
         />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={`/api/templates/${template.id}/preview?format=${primaryFormat}`}
-          alt={`${template.title} flyer design preview`}
-          width={dimensions.width}
-          height={dimensions.height}
-          loading="lazy"
-          decoding="async"
+        <Image
+          src={flyerImageSrc}
+          alt={`${displayTitle} preview`}
+          fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
           onLoad={() => setLoaded(true)}
           className={cn(
-            "h-full w-full object-cover transition-opacity duration-150",
+            "object-cover transition-opacity duration-150",
             loaded ? "opacity-100" : "opacity-0",
           )}
         />
         {selected && (
           <span
             aria-label="Selected design"
-            className="absolute right-3 top-3 inline-flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground"
+            className="absolute right-3 top-3 z-[2] inline-flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground"
           >
             <span aria-hidden="true" className="text-sm leading-none">✓</span>
           </span>
@@ -79,13 +81,13 @@ export function TemplateTile({
           onClick={handleClick}
           className="min-w-0 flex-1 truncate text-[17px] font-medium leading-[1.35] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {template.title}
+          {displayTitle}
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={`More actions for ${template.title}`}
+              aria-label={`More actions for ${displayTitle}`}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
             >
               <MoreHorizontal className="size-5" />

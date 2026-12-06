@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { AppError } from "@/lib/errors";
+import { applyTemplateFlyerPresentation } from "@/lib/template-flyer-previews";
 import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
 
@@ -51,9 +52,13 @@ export function TemplatesGallery({
   error?: AppError | null;
   initialCategory?: string;
 }) {
-  const categories = React.useMemo(
-    () => Array.from(new Set(templates.map((template) => template.category))).sort(),
+  const catalogTemplates = React.useMemo(
+    () => templates.map(applyTemplateFlyerPresentation),
     [templates],
+  );
+  const categories = React.useMemo(
+    () => Array.from(new Set(catalogTemplates.map((template) => template.category))).sort(),
+    [catalogTemplates],
   );
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState(initialCategory || "all");
@@ -61,7 +66,7 @@ export function TemplatesGallery({
 
   const filteredTemplates = React.useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const visible = templates.filter((template) => {
+    const visible = catalogTemplates.filter((template) => {
       const matchesCategory = category === "all" || template.category === category;
       const searchable = [template.title, template.category, template.style, ...template.tags]
         .join(" ")
@@ -73,7 +78,7 @@ export function TemplatesGallery({
       if (sort === "name") return a.title.localeCompare(b.title);
       return b.version - a.version || a.title.localeCompare(b.title);
     });
-  }, [category, query, sort, templates]);
+  }, [category, catalogTemplates, query, sort]);
 
   if (error) {
     return (
@@ -131,7 +136,7 @@ export function TemplatesGallery({
                   : "text-foreground hover:bg-surface",
               )}
             >
-              {value === "all" ? "All" : value.charAt(0).toUpperCase() + value.slice(1)}({countForCategory(templates, value)})
+              {value === "all" ? "All" : value.charAt(0).toUpperCase() + value.slice(1)}({countForCategory(catalogTemplates, value)})
             </button>
           ))}
         </div>

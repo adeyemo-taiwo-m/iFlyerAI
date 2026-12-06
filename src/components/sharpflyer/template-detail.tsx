@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import { Check, CircleAlert, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { getTemplateFlyerPreview } from "@/lib/template-flyer-previews";
 import { FORMAT_SIZES, type FlyerFormat } from "@/schemas/format";
 import type { Template } from "@/schemas/template";
 import { cn } from "@/lib/utils";
@@ -46,28 +48,44 @@ export function TemplateDetail({ template }: { template: Template }) {
   }
 
   const dimensions = FORMAT_SIZES[format];
+  const mappedPreview = getTemplateFlyerPreview(template.meta.id);
+  const displayTitle = mappedPreview?.title ?? template.meta.title;
+  const displayCategory = mappedPreview?.category ?? template.meta.category;
+  const displayTags = mappedPreview?.tags ?? template.meta.tags;
 
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-5 py-8 md:px-8 lg:px-10">
       <div className="flex flex-col gap-2">
-        <p className="text-caption text-muted-foreground">{template.meta.category}</p>
-        <h1 className="text-h1 text-foreground">{template.meta.title}</h1>
+        <p className="text-caption capitalize text-muted-foreground">{displayCategory}</p>
+        <h1 className="text-h1 text-foreground">{displayTitle}</h1>
         <p className="max-w-prose text-body text-muted-foreground">
-          {template.meta.style.charAt(0).toUpperCase() + template.meta.style.slice(1)} design for {template.meta.tags.join(", ")}.
+          {template.meta.style.charAt(0).toUpperCase() + template.meta.style.slice(1)} design for {displayTags.join(", ")}.
         </p>
       </div>
 
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex w-full items-center justify-center rounded-[28px] bg-surface p-4 shadow-1 md:p-6">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`/api/templates/${template.meta.id}/preview?format=${format}&theme=${themeId}`}
-              alt={`${template.meta.title} preview`}
-              width={dimensions.width}
-              height={dimensions.height}
-              className="max-h-[62dvh] w-full max-w-[620px] rounded-[20px] object-contain shadow-2"
-            />
+            {mappedPreview ? (
+              <div className="relative aspect-[4/5] max-h-[62dvh] w-full max-w-[496px] overflow-hidden rounded-[20px] shadow-2">
+                <Image
+                  src={mappedPreview.imageSrc}
+                  alt={`${displayTitle} preview`}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 496px"
+                  className="object-cover"
+                />
+              </div>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={`/api/templates/${template.meta.id}/preview?format=${format}&theme=${themeId}`}
+                alt={`${displayTitle} preview`}
+                width={dimensions.width}
+                height={dimensions.height}
+                className="max-h-[62dvh] w-full max-w-[620px] rounded-[20px] object-contain shadow-2"
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2" aria-label="Available formats">
