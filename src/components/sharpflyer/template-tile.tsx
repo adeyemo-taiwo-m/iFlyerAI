@@ -11,7 +11,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getTemplateFlyerPreview } from "@/lib/template-flyer-previews";
 import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
 
@@ -27,9 +26,8 @@ export function TemplateTile({
   className?: string;
 }) {
   const [loaded, setLoaded] = React.useState(false);
-  const mapped = getTemplateFlyerPreview(template.id);
-  const displayTitle = mapped?.title ?? template.title;
-  const flyerImageSrc = mapped?.imageSrc ?? template.imageSrc;
+  const displayTitle = template.title;
+  const flyerImageSrc = encodeURI(template.imageSrc);
   const detailHref = `/app/templates/${template.id}`;
 
   function handleClick(event: React.MouseEvent<HTMLAnchorElement>) {

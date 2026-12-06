@@ -10,10 +10,10 @@ test("sign in, choose a template, generate a preview, refresh, and export", asyn
 
   await expect(page).toHaveURL(/\/app\/templates$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("template-tile-solar-bold-001")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("template-tile-uploaded-solar-energy")).toBeVisible({ timeout: 30_000 });
 
-  await page.getByTestId("template-tile-solar-bold-001").click();
-  await expect(page).toHaveURL(/\/app\/templates\/solar-bold-001$/);
+  await page.getByTestId("template-tile-uploaded-solar-energy").click();
+  await expect(page).toHaveURL(/\/app\/templates\/uploaded-solar-energy$/);
   await page.getByRole("button", { name: "Use this design" }).click();
 
   await expect(page).toHaveURL(/\/app\/create\/[a-f0-9-]+$/, { timeout: 30_000 });

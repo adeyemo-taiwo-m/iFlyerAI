@@ -42,7 +42,7 @@ describe("Phase 6 account, brand, and flyer management", () => {
     expect(brand.ok).toBe(true);
 
     const draft = await createDraftFromTemplate(
-      { templateId: "solar-bold-001", format: "ig_post", themeId: "navy-gold" },
+      { templateId: "uploaded-solar-energy", format: "ig_post", themeId: "uploaded-default" },
       { sessionUser: USER, state, storageState },
     );
     expect(draft.ok).toBe(true);
@@ -84,7 +84,7 @@ describe("Phase 6 account, brand, and flyer management", () => {
 
   it("duplicates a flyer pinned to the original template version and deletes its copy", async () => {
     const original = await createDraftFromTemplate(
-      { templateId: "solar-bold-001", format: "ig_post", themeId: "navy-gold" },
+      { templateId: "uploaded-solar-energy", format: "ig_post", themeId: "uploaded-default" },
       { sessionUser: USER, state, storageState },
     );
     expect(original.ok).toBe(true);
@@ -96,7 +96,7 @@ describe("Phase 6 account, brand, and flyer management", () => {
       expect(copy.value.template_id).toBe(original.value.template_id);
       expect(copy.value.template_version).toBe(original.value.template_version);
       expect(copy.value.status).toBe("draft");
-      expect(copy.value.title).toBe("Solar Power Package: Bold copy");
+      expect(copy.value.title).toBe("Solar Flyer copy");
     }
 
     const listed = await listUserFlyers({ sessionUser: USER, state, storageState });
@@ -112,7 +112,7 @@ describe("Phase 6 account, brand, and flyer management", () => {
 
   it("deletes user data without leaking the user's credits or flyers", async () => {
     await createDraftFromTemplate(
-      { templateId: "solar-bold-001", format: "ig_post" },
+      { templateId: "uploaded-solar-energy", format: "ig_post" },
       { sessionUser: USER, state, storageState },
     );
     const deleted = await deleteAccount({ sessionUser: USER, state, storageState });

@@ -13,8 +13,6 @@
     "test:ai-eval": "vitest run tests/ai-eval",
     "test:e2e": "playwright test tests/e2e --pass-with-no-tests",
     "test:visual": "vitest run --config vitest.visual.config.mjs tests/visual",
-    "templates:validate": "tsx scripts/templates-validate.ts",
-    "templates:sync": "node scripts/templates-sync.mjs",
     "check:design": "node scripts/check-design.mjs",
     "check:performance": "node scripts/check-performance.mjs",
     "check:security": "node scripts/check-security.mjs"

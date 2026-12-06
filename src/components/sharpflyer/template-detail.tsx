@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { getTemplateFlyerPreview } from "@/lib/template-flyer-previews";
+import { getUploadedFlyerAsset } from "@/lib/uploaded-flyer-catalog";
 import { FORMAT_SIZES, type FlyerFormat } from "@/schemas/format";
 import type { Template } from "@/schemas/template";
 import { cn } from "@/lib/utils";
@@ -48,10 +48,10 @@ export function TemplateDetail({ template }: { template: Template }) {
   }
 
   const dimensions = FORMAT_SIZES[format];
-  const mappedPreview = getTemplateFlyerPreview(template.meta.id);
-  const displayTitle = mappedPreview?.title ?? template.meta.title;
-  const displayCategory = mappedPreview?.category ?? template.meta.category;
-  const displayTags = mappedPreview?.tags ?? template.meta.tags;
+  const uploadedAsset = getUploadedFlyerAsset(template.meta.id);
+  const displayTitle = template.meta.title;
+  const displayCategory = template.meta.category;
+  const displayTags = template.meta.tags;
 
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-5 py-8 md:px-8 lg:px-10">
@@ -66,10 +66,10 @@ export function TemplateDetail({ template }: { template: Template }) {
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex w-full items-center justify-center rounded-[28px] bg-surface p-4 shadow-1 md:p-6">
-            {mappedPreview ? (
+            {uploadedAsset ? (
               <div className="relative aspect-[4/5] max-h-[62dvh] w-full max-w-[496px] overflow-hidden rounded-[20px] shadow-2">
                 <Image
-                  src={mappedPreview.imageSrc}
+                  src={encodeURI(uploadedAsset.imageSrc)}
                   alt={`${displayTitle} preview`}
                   fill
                   sizes="(max-width: 1024px) 100vw, 496px"

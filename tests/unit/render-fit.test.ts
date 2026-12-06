@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { fitText } from "../../render-worker/src/engine/fit";
 
-const fontPath = join(process.cwd(), "templates", "solar-bold-001", "assets", "Inter-400.woff2");
+const fontPath = join(process.cwd(), "node_modules", "@fontsource", "inter", "files", "inter-latin-400-normal.woff2");
 const region = {
   x: 0,
   y: 0,

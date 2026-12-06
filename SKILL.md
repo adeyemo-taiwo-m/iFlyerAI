@@ -209,9 +209,9 @@ Payment, AI, OTP, and email providers sit behind interfaces (`PaymentProvider`, 
 
 ### 5.1 Template definition rules
 
-REQUIRED for every template (`templates/<id>/template.json`):
+REQUIRED for every uploaded flyer catalog entry (`src/lib/uploaded-flyer-catalog.ts`):
 
-- Validates against `TemplateSchema`.
+- Points to an artwork file that exists in `public/flyers-images/`.
 - Declares `meta` (id, version, title, category, tags, style, **license info**).
 - Declares supported `formats` with dimensions and safe areas.
 - Declares at least one `palette` with named roles (bg, primary, accent, text, muted).
@@ -641,13 +641,13 @@ Do not weaken checks, add exceptions, or rename things to hide a violation.
 
 ### 23.1 Add a new template
 
-1. Confirm category, formats, and fields needed; confirm license and font rights.
-2. Create `templates/<id>/` with `template.json`, `preview.png`, `assets/`, and license notes.
-3. Validate with the template schema command.
-4. Render samples with short, normal, long, and extreme content in every supported format.
+1. Confirm category, formats, and fields needed; confirm artwork and license rights.
+2. Add the artwork to `public/flyers-images/` and register it in `UPLOADED_FLYER_TEMPLATES`.
+3. Validate the catalog with typecheck and the test suite.
+4. Render samples in every supported format.
 5. Verify the phone number, price, and business name render exactly.
 6. Add visual regression snapshots.
-7. Sync metadata to the database.
+7. Sync metadata to the database through `syncTemplates` when required.
 8. Review on a mobile-size screen.
 9. Report: formats, palettes, fonts, license source, and any limitations.
 

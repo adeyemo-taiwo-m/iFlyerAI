@@ -15,11 +15,6 @@ import type { TemplateRow } from "@/types/database";
 import { ok, type Result } from "@/types/result";
 
 export { loadTemplate, type LoadedTemplate } from "@/server/templates/load";
-export {
-  validateTemplateDefinition,
-  validateTemplateDirectory,
-  validateTemplates,
-} from "@/server/templates/validate";
 
 export type TemplateSummary = {
   id: string;
@@ -43,10 +38,9 @@ export type ListTemplatesFilters = {
 
 /**
  * Registers the uploaded flyer catalog in the in-memory metadata store.
- * The app no longer depends on a deleted templates/ directory.
+ * The app catalog is backed by uploaded flyer artwork in public/flyers-images.
  */
 export async function syncTemplates(options?: {
-  templateRoot?: string;
   state?: CoreDataStoreState;
 }): Promise<Result<TemplateRow[], AppError>> {
   const state = options?.state ?? getDefaultCoreDataStoreState();
@@ -81,8 +75,9 @@ export async function syncTemplates(options?: {
  */
 export async function listTemplates(
   filters: ListTemplatesFilters = {},
-  _options?: { templateRoot?: string; state?: CoreDataStoreState },
+  _options?: { state?: CoreDataStoreState },
 ): Promise<Result<TemplateSummary[], AppError>> {
+  void _options;
   const normalizedCategory = filters.category?.trim().toLowerCase();
   const normalizedSearch = filters.search?.trim().toLowerCase();
   const summaries: TemplateSummary[] = [];
@@ -119,7 +114,7 @@ export async function listTemplates(
       palettes,
       license: meta.license,
       definitionHash: `uploaded:${meta.id}@${meta.version}`,
-      imageSrc: entry.imageSrc,
+      imageSrc: encodeURI(entry.imageSrc),
     });
   }
 
@@ -131,7 +126,6 @@ export async function listTemplates(
  */
 export async function getTemplate(
   templateId: string,
-  options?: { templateRoot?: string },
 ): Promise<Result<LoadedTemplate, AppError>> {
-  return loadTemplate(templateId, options?.templateRoot);
+  return loadTemplate(templateId);
 }

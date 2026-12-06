@@ -13,7 +13,7 @@ export const FIXTURES: Record<string, Omit<FlyerContent, "format">> = {
     price: 500000,
     phone: "+2348031234567",
     businessName: "Sun Co",
-    themeId: "navy-gold",
+    themeId: "uploaded-default",
     currency: "NGN",
     productImageAssetIds: [],
     imagePosition: { x: 0, y: 0 },
@@ -29,7 +29,7 @@ export const FIXTURES: Record<string, Omit<FlyerContent, "format">> = {
     logoAssetId: "logo",
     productImageAssetIds: ["product-1"],
     imagePosition: { x: 0, y: 0 },
-    themeId: "navy-gold",
+    themeId: "uploaded-default",
     currency: "NGN",
   },
   long: {
@@ -43,7 +43,7 @@ export const FIXTURES: Record<string, Omit<FlyerContent, "format">> = {
     logoAssetId: "logo",
     productImageAssetIds: ["product-1"],
     imagePosition: { x: 0, y: 0 },
-    themeId: "ink-cyan",
+    themeId: "uploaded-default",
     currency: "NGN",
   },
   extreme: {
@@ -57,7 +57,7 @@ export const FIXTURES: Record<string, Omit<FlyerContent, "format">> = {
     logoAssetId: "logo",
     productImageAssetIds: ["product-1"],
     imagePosition: { x: 0, y: 0 },
-    themeId: "ink-cyan",
+    themeId: "uploaded-default",
     currency: "NGN",
   },
 };

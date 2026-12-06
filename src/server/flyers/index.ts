@@ -31,7 +31,6 @@ export type FlyersServiceOptions = {
   state?: CoreDataStoreState;
   storageState?: StorageServiceState;
   renderClient?: RenderClient;
-  templateRoot?: string;
   correlationId?: string;
 };
 
@@ -165,7 +164,7 @@ export async function createDraftFromTemplate(
     );
   }
 
-  const templateRes = await loadTemplate(parsed.data.templateId, options.templateRoot);
+  const templateRes = await loadTemplate(parsed.data.templateId);
   if (!templateRes.ok) return templateRes;
 
   const { template } = templateRes.value;
@@ -248,7 +247,7 @@ export async function getFlyerDraft(
   if (!flyerRes.ok) return flyerRes;
   const flyer = flyerRes.value;
 
-  const templateRes = await loadTemplate(flyer.template_id, options.templateRoot, flyer.template_version);
+  const templateRes = await loadTemplate(flyer.template_id, flyer.template_version);
   if (!templateRes.ok) return templateRes;
 
   let previewUrl: string | null = null;
@@ -299,7 +298,7 @@ export async function saveDraft(
   const existingRes = repo.getFlyer(flyerId);
   if (!existingRes.ok) return existingRes;
 
-  const templateRes = await loadTemplate(existingRes.value.template_id, options.templateRoot, existingRes.value.template_version);
+  const templateRes = await loadTemplate(existingRes.value.template_id, existingRes.value.template_version);
   if (!templateRes.ok) return templateRes;
 
   const { template } = templateRes.value;

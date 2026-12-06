@@ -92,12 +92,7 @@ flowchart LR
 │   ├── migrations/               # SQL migrations (source of truth for schema)
 │   ├── seed.sql                  # dev seed data
 │   └── config.toml
-├── templates/                    # version-controlled template definitions (MVP)
-│   ├── solar-bold-001/
-│   │   ├── template.json         # definition (schema in section 8)
-│   │   ├── preview.png
-│   │   └── assets/               # fonts, decorative images, with license notes
-│   └── ...
+├── public/flyers-images/         # uploaded flyer artwork used by the design catalog
 ├── src/
 │   ├── app/                      # Next.js routes (App Router)
 │   │   ├── (public)/             # landing, pricing, auth
@@ -110,7 +105,7 @@ flowchart LR
 │   ├── server/                   # server-only business logic
 │   │   ├── auth/                 # session helpers, role checks
 │   │   ├── flyers/               # create, update, duplicate, version, export
-│   │   ├── templates/            # load, validate, list templates
+│   │   ├── templates/            # uploaded catalog loader and listing service
 │   │   ├── render/               # render orchestration, job creation, validator
 │   │   ├── credits/              # ledger, consume, refund, grant
 │   │   ├── billing/              # PaymentProvider, webhooks, subscriptions
@@ -229,65 +224,36 @@ export type RenderResult = {
 };
 ```
 
-## 8. Template system
+## 8. Design catalog
 
-Templates are data, not code. The renderer interprets the definition.
+The gallery is backed by the explicit catalog in `src/lib/uploaded-flyer-catalog.ts`. Each catalog entry points to
+artwork in `public/flyers-images/`; the loader rejects IDs that are not in this catalog. The render worker resizes the
+selected artwork to the requested format, so the deleted repository `templates/` directory is not required at runtime.
 
-```jsonc
-// templates/solar-bold-001/template.json (abridged)
-{
-  "meta": {
-    "id": "solar-bold-001",
-    "version": 1,
-    "title": "Solar Power Package: Bold",
-    "category": "solar",
-    "tags": ["inverter", "battery", "package"],
-    "style": "bold",
-    "license": { "author": "Designer Name", "type": "work-for-hire", "fonts": ["Inter", "Poppins"] }
+```ts
+export const UPLOADED_FLYER_TEMPLATES = [
+  {
+    id: "uploaded-solar-energy",
+    title: "Solar Flyer",
+    category: "Business",
+    tags: ["solar", "energy", "inverter"],
+    imageSrc: "/flyers-images/Solar Energy.png",
+    assetPath: "public/flyers-images/Solar Energy.png",
   },
-  "formats": {
-    "ig_post": { "width": 1080, "height": 1080, "safeArea": 48 },
-    "status":  { "width": 1080, "height": 1920, "safeArea": 64 }
-  },
-  "palettes": [
-    { "id": "navy", "roles": { "bg": "#0B1F3A", "primary": "#FFB800", "text": "#FFFFFF", "muted": "#9FB3C8" } }
-  ],
-  "fields": [
-    { "key": "headline", "type": "text", "required": true, "maxLength": 60 },
-    { "key": "price", "type": "price", "required": false },
-    { "key": "phone", "type": "phone", "required": true },
-    { "key": "productImage", "type": "image", "required": false },
-    { "key": "logo", "type": "logo", "required": false }
-  ],
-  "regions": {
-    "ig_post": {
-      "headline": { "x": 60, "y": 90, "w": 700, "h": 220, "font": "Poppins", "weight": 800,
-                    "minSize": 44, "maxSize": 88, "lineHeight": 1.05, "overflow": "shrink", "color": "text" },
-      "price":    { "x": 60, "y": 760, "w": 520, "h": 140, "font": "Inter", "weight": 800,
-                    "minSize": 48, "maxSize": 96, "color": "primary", "format": "naira" },
-      "phone":    { "x": 60, "y": 960, "w": 600, "h": 60, "font": "Inter", "weight": 600,
-                    "minSize": 28, "maxSize": 36, "color": "text" },
-      "productImage": { "x": 580, "y": 260, "w": 460, "h": 560, "fit": "contain", "shadow": true },
-      "logo": { "x": 60, "y": 40, "w": 180, "h": 60, "fit": "contain" }
-    }
-  },
-  "decor": [ { "type": "shape", "kind": "rect", "x": 0, "y": 0, "w": 1080, "h": 1080, "fill": "bg" } ],
-  "constraints": { "minContrast": 4.5, "maxHeadlineLines": 3 }
-}
+  // Additional approved artwork entries live in the same catalog.
+] as const;
 ```
 
 **Rules**
-- The template JSON is validated against `TemplateSchema` (Zod) at load time and in CI.
-- Published template versions are immutable. Changes create a new version; existing flyers stay pinned to their version.
-- Adding a template must not require code changes unless it needs a new field type or fit mode.
+- Catalog entries are explicit and every entry must point to an existing public artwork file.
+- Published catalog versions are immutable. Changes create a new catalog ID or version; existing flyers stay pinned.
+- Legacy IDs are aliases only for reading existing saved flyers; they are not shown in the gallery.
 
 **How to add a template**
-1. Design the template (Figma or SVG); export decorative assets.
-2. Create `templates/<id>/` with `template.json`, `preview.png`, and `assets/` (include license notes).
-3. Run `pnpm templates:validate` (schema check plus sample render).
-4. Add a visual regression snapshot for short, normal, long, and extreme content.
-5. Run `pnpm templates:sync` to upsert metadata into the `templates` table.
-6. Review the output on a real phone before publishing.
+1. Add the approved flyer artwork to `public/flyers-images/`.
+2. Add one entry to `UPLOADED_FLYER_TEMPLATES` with its metadata and exact asset path.
+3. Run typecheck, the test suite, and the uploaded-catalog visual render checks.
+4. Review the output on a real phone before publishing.
 
 ## 9. AI service layer (`src/server/ai`)
 
@@ -477,8 +443,7 @@ pnpm lint
 pnpm typecheck
 pnpm test                    # unit and integration
 pnpm test:e2e                # Playwright
-pnpm test:visual             # template visual regression
-pnpm templates:validate      # schema and sample render for all templates
+pnpm test:visual             # uploaded design catalog render checks
 ```
 
 ## 17. Testing strategy
@@ -503,7 +468,7 @@ pnpm templates:validate      # schema and sample render for all templates
 | Database and storage | Supabase | Daily backups; migrations applied through CI |
 | Webhooks | Public HTTPS endpoint | Signature verified; retries expected |
 
-CI pipeline: lint → typecheck → unit and integration tests → template validation → build → e2e on preview → deploy.
+CI pipeline: lint → typecheck → unit and integration tests → build → e2e on preview → deploy.
 
 ## 19. Observability
 

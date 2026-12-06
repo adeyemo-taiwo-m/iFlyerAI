@@ -340,7 +340,7 @@ export async function renderDesignSpec(spec: unknown, content: unknown, options:
   if (!validContent.success) return err(createAppError("AI_INPUT_INVALID", "The flyer content is invalid."));
   const validOptions = RenderDesignOptionsSchema.safeParse(options);
   if (!validOptions.success) return err(createAppError("AI_INPUT_INVALID", "The render options are invalid."));
-  const templateRes = await loadTemplate(validDesign.value.templateId, undefined, validDesign.value.templateVersion);
+  const templateRes = await loadTemplate(validDesign.value.templateId, validDesign.value.templateVersion);
   if (!templateRes.ok || !Object.keys(templateRes.value.template.formats).includes(validContent.data.format)) return err(createAppError("AI_INPUT_INVALID", "The selected format is unavailable for this design."));
 
   const request: RenderRequest = {

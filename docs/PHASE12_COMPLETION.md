@@ -33,7 +33,7 @@
 - `npm.cmd run build` passed and includes `/app/create/ai`.
 - Visual regression passed: 60 tests.
 - The full suite ran 25 of 26 files successfully (101 of 102 tests). The remaining failure is an existing brittle `tests/integration/template-catalog.test.ts` assertion for the exact substring `"version":2` while the committed JSON is formatted as `"version": 2`; no template file was changed in this phase.
-- `npm.cmd run templates:validate` was blocked by the environment's `uv_os_get_passwd returned ENOMEM` error before validation started.
+- The retired filesystem-template validation command is no longer part of the project; uploaded catalog assets are covered by the template-service asset test.
 
 ## Not started by design
 

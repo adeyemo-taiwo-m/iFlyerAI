@@ -23,7 +23,7 @@ const USER: SessionUser = {
 
 const SPEC: DesignSpec = {
   archetype: "hero-product",
-  paletteId: "navy-gold",
+  paletteId: "uploaded-default",
   fonts: { heading: "Inter", body: "Inter" },
   regions: [
     { field: "headline", slot: "headline", emphasis: "high" },
@@ -78,8 +78,8 @@ describe("Phase 12 constrained AI design", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.templateId).toBe("solar-bold-001");
-      expect(result.value.templateVersion).toBe(2);
+      expect(result.value.templateId).toBe("uploaded-solar-energy");
+      expect(result.value.templateVersion).toBe(1);
       expect(result.value.promptVersion).toBe("design.v1");
     }
     expect(provider.designCalls).toBe(2);
@@ -125,9 +125,9 @@ describe("Phase 12 constrained AI design", () => {
     }, { renderClient, assets: { productImageUrls: [] }, scale: 1, purpose: "preview", fileType: "png" });
 
     expect(result.ok).toBe(true);
-    expect(captured?.templateId).toBe("solar-bold-001");
-    expect(captured?.templateVersion).toBe(2);
-    expect(captured?.themeId).toBe("navy-gold");
+    expect(captured?.templateId).toBe("uploaded-solar-energy");
+    expect(captured?.templateVersion).toBe(1);
+    expect(captured?.themeId).toBe("uploaded-default");
     expect(captured?.format).toBe("story");
   });
 });

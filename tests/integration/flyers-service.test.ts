@@ -59,7 +59,7 @@ describe("Phase 4 flyer vertical slice", () => {
 
   async function createDraft() {
     const result = await createDraftFromTemplate(
-      { templateId: "solar-bold-001", format: "ig_post", themeId: "navy-gold" },
+      { templateId: "uploaded-solar-energy", format: "ig_post", themeId: "uploaded-default" },
       { sessionUser: USER, state, storageState },
     );
     expect(result.ok).toBe(true);

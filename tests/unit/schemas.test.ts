@@ -6,7 +6,7 @@ import { TemplateSchema } from "@/schemas/template";
 
 const validTemplate = {
   meta: {
-    id: "solar-bold-001",
+    id: "uploaded-solar-energy",
     version: 1,
     title: "Solar Power Package: Bold",
     category: "solar",

@@ -5,8 +5,7 @@ export const APPROVED_BODY_FONTS = ["Inter", "Noto Sans"] as const;
 export const APPROVED_LAYOUT_ARCHETYPES = ["hero-product", "price-badge", "split-photo", "bold-type", "list-offer"] as const;
 export const APPROVED_DESIGN_FIELDS = ["headline", "body", "price", "oldPrice", "phone", "businessName", "productImage", "logo"] as const;
 export const APPROVED_PALETTE_IDS = [
-  "navy-gold", "ink-cyan", "paper-blue", "paper-green", "charcoal-orange", "charcoal-lime",
-  "white-blue", "coral-cream", "leaf", "royal", "sand", "lime", "sunset", "ocean", "cream", "indigo", "fresh", "premium",
+  "uploaded-default",
 ] as const;
 
 const SafeText = (max: number) => z.string().trim().min(1).max(max);

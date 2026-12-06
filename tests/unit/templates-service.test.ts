@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 
+import { UPLOADED_FLYER_TEMPLATES } from "@/lib/uploaded-flyer-catalog";
 import { CoreRepository, createCoreDataStoreState } from "@/server/db/client";
 import { getTemplate, listTemplates, syncTemplates } from "@/server/templates";
 
@@ -10,34 +13,38 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
     state = createCoreDataStoreState();
   });
 
+  it("keeps every catalog entry backed by a checked-in public asset", () => {
+    expect(UPLOADED_FLYER_TEMPLATES.every((entry) => existsSync(resolve(process.cwd(), entry.assetPath)))).toBe(true);
+  });
+
   it("syncs the versioned template catalog into the database state", async () => {
     const synced = await syncTemplates({ state });
     expect(synced.ok).toBe(true);
     if (!synced.ok) return;
 
-    expect(synced.value.length).toBeGreaterThanOrEqual(15);
-    expect(new Set(synced.value.map((t) => t.id)).size).toBeGreaterThanOrEqual(15);
+    expect(synced.value).toHaveLength(15);
+    expect(new Set(synced.value.map((t) => t.id)).size).toBe(15);
   });
 
   it("lists and filters templates by category, search query, and format", async () => {
     const all = await listTemplates({}, { state });
     expect(all.ok).toBe(true);
     if (!all.ok) return;
-    expect(all.value.length).toBeGreaterThanOrEqual(15);
+    expect(all.value).toHaveLength(15);
 
-    const solarOnly = await listTemplates({ category: "solar" }, { state });
-    expect(solarOnly.ok).toBe(true);
-    if (solarOnly.ok) expect(solarOnly.value).toHaveLength(15);
+    const businessOnly = await listTemplates({ category: "business" }, { state });
+    expect(businessOnly.ok).toBe(true);
+    if (businessOnly.ok) expect(businessOnly.value).toHaveLength(8);
 
     const fashionOnly = await listTemplates({ category: "fashion" }, { state });
     expect(fashionOnly.ok).toBe(true);
     if (fashionOnly.ok) expect(fashionOnly.value).toHaveLength(0);
 
-    const searchDark = await listTemplates({ search: "dark" }, { state });
-    expect(searchDark.ok).toBe(true);
-    if (searchDark.ok) {
-      expect(searchDark.value).toHaveLength(1);
-      expect(searchDark.value[0]?.id).toBe("solar-dark-003");
+    const searchSolar = await listTemplates({ search: "solar" }, { state });
+    expect(searchSolar.ok).toBe(true);
+    if (searchSolar.ok) {
+      expect(searchSolar.value).toHaveLength(5);
+      expect(searchSolar.value.map((template) => template.id)).toContain("uploaded-solar-energy");
     }
 
     const statusFormat = await listTemplates({ format: "status" }, { state });
@@ -46,10 +53,10 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
   });
 
   it("loads a single template by ID and rejects unknown or invalid IDs", async () => {
-    const valid = await getTemplate("solar-bold-001");
+    const valid = await getTemplate("uploaded-birthday");
     expect(valid.ok).toBe(true);
     if (valid.ok) {
-      expect(valid.value.template.meta.id).toBe("solar-bold-001");
+      expect(valid.value.template.meta.id).toBe("uploaded-birthday");
     }
 
     const missing = await getTemplate("solar-missing-999");
@@ -62,10 +69,10 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
     const serviceRepo = new CoreRepository({ role: "service_role" }, state);
 
     const mutated = serviceRepo.upsertTemplate({
-      id: "solar-bold-001",
+      id: "uploaded-birthday",
       version: 1,
       title: "Tampered Title",
-      category: "solar",
+      category: "events",
       tags: ["inverter"],
       style: "bold",
       formats: ["ig_post", "status"],

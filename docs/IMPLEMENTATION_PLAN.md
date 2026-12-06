@@ -4,6 +4,10 @@
 
 This plan turns `docs/PRD.md`, `README.md`, `docs/DESIGN_SYSTEM.md`, and the `sharpflyer-product-engineering` skill into an ordered build. Follow it top to bottom. Do not skip ahead.
 
+> Runtime note: the original filesystem-template plan below has been superseded by the uploaded flyer catalog in
+> `src/lib/uploaded-flyer-catalog.ts` and `public/flyers-images/`. The current runtime does not require a `templates/`
+> directory or the removed template validation/sync CLI commands.
+
 ---
 
 ## 0. How to use this plan
@@ -118,7 +122,7 @@ Record each in `docs/DECISIONS.md` in Step 0.1. Ask the founder for the ones mar
 **Do**
 
 - Create the Next.js app with pnpm: App Router, TypeScript `strict`, `src/` directory, Tailwind v4, ESLint.
-- Create the folder structure from README section 5 (empty folders may contain `.gitkeep`): `src/app/(public)`, `src/app/(app)/app`, `src/app/(admin)/admin`, `src/app/api`, `src/components/{ui,sharpflyer}`, `src/lib`, `src/schemas`, `src/server/{auth,flyers,templates,render,credits,billing,ai,storage,analytics}`, `src/types`, `templates/`, `render-worker/`, `tests/{unit,integration,e2e,visual}`.
+- Create the folder structure from README section 5 (empty folders may contain `.gitkeep`): `src/app/(public)`, `src/app/(app)/app`, `src/app/(admin)/admin`, `src/app/api`, `src/components/{ui,sharpflyer}`, `src/lib`, `src/schemas`, `src/server/{auth,flyers,templates,render,credits,billing,ai,storage,analytics}`, `src/types`, `public/flyers-images/`, `render-worker/`, `tests/{unit,integration,e2e,visual}`.
 - Set `<html lang="en-NG">`.
 
 **Done when:** `pnpm dev` serves a blank page; `pnpm build` passes.
@@ -128,7 +132,7 @@ Record each in `docs/DECISIONS.md` in Step 0.1. Ask the founder for the ones mar
 **Do**
 
 - Add Vitest (unit and integration) and Playwright (e2e and visual).
-- Add scripts: `lint`, `typecheck`, `test`, `test:e2e`, `test:visual`, `templates:validate`, `templates:sync`.
+- Add scripts: `lint`, `typecheck`, `test`, `test:e2e`, and `test:visual`.
 - Add a GitHub Actions workflow: lint → typecheck → unit/integration → template validation → build. (E2E added in Phase 11.)
 - Add the design grep check as a CI step (see 0.6).
 
@@ -226,13 +230,13 @@ This phase is the heart of the product. Build it before any screen that depends 
 
 **Do:** Confirm D2 with the founder; write it in `DECISIONS.md`. The steps below assume Satori + resvg-js. If the decision differs, keep the `RenderClient` interface identical.
 
-### 2.2 Template loader and validator
+### 2.2 Uploaded flyer catalog
 
 **Do**
 
-- `src/server/templates/load.ts`: read `templates/<id>/template.json`, validate with `TemplateSchema`, return typed `Result`.
-- `pnpm templates:validate`: validates every template, checks every field has a region in every declared format, fonts exist in `assets/`, and license info is present.
-- Enforce immutability: a published `id@version` hash is recorded; changing the file without bumping `version` fails validation.
+- `src/lib/uploaded-flyer-catalog.ts`: register each approved artwork with metadata and its exact public asset path.
+- `src/server/templates/load.ts`: load only catalog entries and return a typed `Result`; never read a repository template file.
+- Enforce immutability: a published `id@version` hash is recorded; changing artwork creates a new catalog version or ID.
 
 **Tests:** valid template passes; missing region, missing license, or unknown field type fails.
 
@@ -240,13 +244,13 @@ This phase is the heart of the product. Build it before any screen that depends 
 
 **Do**
 
-- Create 3 original solar/inverter templates (`solar-bold-001`, `solar-clean-002`, `solar-dark-003`) with `ig_post` and `status` formats first. Other formats are added in Phase 9.
+- Register the approved uploaded flyer artwork with all supported output formats.
 - Each has at least 2 palettes, regions for headline, body, price, oldPrice, phone, businessName, productImage, logo, and constraints.
 - Use only original shapes or assets with a license note. Use OFL fonts (for example Inter and Poppins) and record the source.
 - If real designer files are not available yet, build clean geometric placeholders and flag them for designer replacement. Do not copy any competitor or social-media flyer.
 - Generate a `preview.png` per template (under about 80 KB, true aspect ratio).
 
-**Done when:** `pnpm templates:validate` passes for 3 templates.
+**Done when:** every catalog entry resolves to an existing `public/flyers-images/` asset and the render checks pass.
 
 ### 2.4 Text-fit engine (deterministic)
 
@@ -274,7 +278,7 @@ This phase is the heart of the product. Build it before any screen that depends 
 
 - Critical text comes **only** from structured content. No AI or image model in this package.
 
-**Done when:** a CLI command `pnpm --filter render-worker render --template solar-bold-001 --fixture normal --format ig_post` writes a PNG you have opened and checked by eye.
+**Done when:** `pnpm --filter render-worker render --template uploaded-solar-energy --fixture normal --format ig_post` writes a PNG you have opened and checked by eye.
 
 ### 2.6 Output validator (release gate)
 
@@ -368,7 +372,7 @@ Present the migration plan, then implement. Additive migrations only.
 
 ### 3.5 Template sync
 
-**Do:** `pnpm templates:sync` upserts template metadata into `templates`. `src/server/templates`: `listTemplates(filters)`, `getTemplate(id)`.
+**Do:** `syncTemplates` upserts the uploaded catalog metadata into the `templates` table. `src/server/templates` exposes `listTemplates(filters)` and `getTemplate(id)`.
 
 ---
 

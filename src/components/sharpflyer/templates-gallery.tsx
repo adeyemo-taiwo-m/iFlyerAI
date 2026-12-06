@@ -16,7 +16,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { AppError } from "@/lib/errors";
-import { applyTemplateFlyerPresentation } from "@/lib/template-flyer-previews";
 import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
 
@@ -52,10 +51,7 @@ export function TemplatesGallery({
   error?: AppError | null;
   initialCategory?: string;
 }) {
-  const catalogTemplates = React.useMemo(
-    () => templates.map(applyTemplateFlyerPresentation),
-    [templates],
-  );
+  const catalogTemplates = templates;
   const categories = React.useMemo(
     () => Array.from(new Set(catalogTemplates.map((template) => template.category))).sort(),
     [catalogTemplates],
