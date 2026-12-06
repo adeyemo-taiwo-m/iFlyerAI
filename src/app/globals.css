@@ -422,6 +422,13 @@
   --surface-sunken: var(--color-neutral-50);
   --sidebar-rail: #f5f7fa;
   --nav-active: var(--color-primary-100);
+  --home-hero-gradient: linear-gradient(
+    180deg,
+    var(--color-primary-100) 0%,
+    var(--color-primary-50) 32%,
+    var(--color-base-white) 100%
+  );
+  --home-hero-height: 560px;
   --border: var(--color-neutral-300);
   --border-strong: var(--color-neutral-400);
   --input: var(--input-bg);
@@ -515,6 +522,12 @@
   --surface-sunken: #101012;
   --sidebar-rail: #141416;
   --nav-active: #0a2036;
+  --home-hero-gradient: linear-gradient(
+    180deg,
+    #0a2036 0%,
+    #101f33 36%,
+    var(--background) 100%
+  );
   --border: rgb(255 255 255 / 0.12);
   --border-strong: rgb(255 255 255 / 0.2);
   --input: var(--surface);
@@ -627,6 +640,14 @@
   --ease-standard: var(--motion-ease-standard);
   --ease-entry: var(--motion-ease-entry);
   --ease-exit: var(--motion-ease-exit);
+}
+
+@utility bg-home-hero {
+  background-color: var(--background);
+  background-image: var(--home-hero-gradient);
+  background-position: top;
+  background-repeat: no-repeat;
+  background-size: 100% var(--home-hero-height);
 }
 
 /* Typography utilities used throughout the product */

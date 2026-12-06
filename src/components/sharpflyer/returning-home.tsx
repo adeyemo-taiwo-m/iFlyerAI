@@ -239,7 +239,7 @@ export function ReturningUserHome({
   return (
     <div className="flex w-full flex-col">
       {/* Hero Band (Figma node 4219:3440) */}
-      <section className="flex w-full flex-col items-center bg-info-tint px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
+      <section className="flex w-full flex-col items-center bg-transparent px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
         <div className="mx-auto flex w-full max-w-[764px] flex-col items-center gap-2">
           <h1 className="text-[clamp(2rem,1.45rem+2.2vw,3rem)] font-normal leading-[1.3] tracking-[-0.015em] text-foreground">
             What are you{" "}

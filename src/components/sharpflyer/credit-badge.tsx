@@ -54,7 +54,7 @@ export function CreditBadge({
               ? "border-transparent bg-danger-tint text-danger-text"
               : isLow
                 ? "border-transparent bg-warning-tint text-warning"
-                : "border-border bg-background text-foreground hover:bg-surface",
+                : "border-border bg-[var(--color-base-white)] text-foreground hover:bg-surface",
             className,
           )}
         >

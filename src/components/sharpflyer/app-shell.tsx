@@ -258,12 +258,17 @@ export function AppShell({
         </aside>
 
         {/* Main Content Column */}
-        <div className="flex min-w-0 flex-1 flex-col bg-background lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60">
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-col lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60",
+            isHomeRoute ? "bg-home-hero" : "bg-background",
+          )}
+        >
           {/* Top App Bar (56px mobile / 64px desktop) */}
           <header
             className={cn(
               "sticky top-0 z-10 flex shrink-0 px-5 lg:px-10",
-              isHomeRoute ? "bg-info-tint" : "bg-background",
+              isHomeRoute ? "bg-transparent" : "bg-background",
             )}
           >
             <div className="flex h-14 w-full items-center justify-between gap-4 border-b border-border lg:h-16">
