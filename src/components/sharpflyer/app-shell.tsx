@@ -73,7 +73,7 @@ function resolvePageTitle(pathname: string): {
     return { title: "Edit flyer", backHref: "/app/templates", isEditor: true };
   }
   if (pathname === "/app/create") {
-    return { title: "Create", backHref: "/app/templates", isEditor: false };
+    return { title: "Create", isEditor: false };
   }
   if (pathname.startsWith("/app/templates/")) {
     return { title: "Design details", backHref: "/app/templates", isEditor: false };
@@ -271,7 +271,11 @@ export function AppShell({
               isHomeRoute ? "bg-transparent" : "bg-background",
             )}
           >
-            <div className="flex h-14 w-full items-center justify-between gap-4 border-b border-border lg:h-16">
+            <div className="relative flex h-14 w-full items-center justify-between gap-4 lg:h-16">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-px origin-bottom bg-brand/[0.12] [transform:scaleY(0.6)]"
+              />
               <div className="flex min-w-0 items-center gap-3">
                 {backHref ? (
                   <Link
@@ -306,11 +310,13 @@ export function AppShell({
                     {autoSaveStatus === "saving" ? "Saving…" : "Saved"}
                   </span>
                 )}
-                <CreditBadge
-                  balance={creditBalance}
-                  open={creditSheetOpen}
-                  onOpenChange={setCreditSheetOpen}
-                />
+                {!isHomeRoute && (
+                  <CreditBadge
+                    balance={creditBalance}
+                    open={creditSheetOpen}
+                    onOpenChange={setCreditSheetOpen}
+                  />
+                )}
               </div>
             </div>
           </header>

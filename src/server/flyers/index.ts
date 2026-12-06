@@ -69,6 +69,7 @@ const createDraftSchema = z.object({
   templateId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Choose a valid template."),
   format: FormatSchema.optional(),
   themeId: z.string().min(1).max(120).optional(),
+  applyBrandKit: z.boolean().optional().default(true),
 });
 
 function ensureNonBrowser(): void {
@@ -183,17 +184,18 @@ export async function createDraftFromTemplate(
   const repo = new CoreRepository({ role: "authenticated", userId }, state);
   const brandRes = repo.getBrandProfile(userId);
 
+  const useBrandKit = parsed.data.applyBrandKit;
   const initialContent: FlyerContent = {
     headline: "5kVA Inverter + Tubeless Battery Bundle",
     body: "Reliable backup power for home and office. Installation included.",
     price: 85_000_000, // ₦850,000 in kobo
     currency: "NGN",
-    phone: brandRes.ok ? brandRes.value.phone_e164 : "+2348031234567",
-    businessName: brandRes.ok
+    phone: useBrandKit && brandRes.ok ? brandRes.value.phone_e164 : "+2348031234567",
+    businessName: useBrandKit && brandRes.ok
       ? brandRes.value.business_name
       : (authRes.value.profile.business_name_default ?? "Lagos Solar Hub"),
-    address: brandRes.ok && brandRes.value.address ? brandRes.value.address : "Ikeja, Lagos",
-    logoAssetId: brandRes.ok && brandRes.value.logo_asset_id ? brandRes.value.logo_asset_id : undefined,
+    address: useBrandKit && brandRes.ok && brandRes.value.address ? brandRes.value.address : "Ikeja, Lagos",
+    logoAssetId: useBrandKit && brandRes.ok && brandRes.value.logo_asset_id ? brandRes.value.logo_asset_id : undefined,
     productImageAssetIds: [],
     imagePosition: { x: 0, y: 0 },
     themeId: chosenThemeId,

@@ -75,7 +75,10 @@ export function CreateFlyerPage({
 
     setSubmitting(true);
     setError(null);
-    const result = await createDesignAction({ templateId: selectedTemplateId });
+    const result = await createDesignAction({
+      templateId: selectedTemplateId,
+      applyBrandKit,
+    });
     if (!result.ok) {
       setError(result.error.message);
       setSubmitting(false);

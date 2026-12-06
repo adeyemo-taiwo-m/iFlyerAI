@@ -24,6 +24,8 @@ import {
   duplicateFlyerAction,
   useDesignAction as createDesignAction,
 } from "@/app/actions/flyers";
+import { useAppShell } from "@/components/sharpflyer/app-shell";
+import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -202,6 +204,8 @@ export function ReturningUserHome({
   starterCredits?: number;
 }) {
   const router = useRouter();
+  const { creditBalance } = useAppShell();
+  const [creditSheetOpen, setCreditSheetOpen] = React.useState(false);
   const [activeFilter, setActiveFilter] = React.useState<string>("all");
   const favoritesRaw = React.useSyncExternalStore(
     subscribeFavorites,
@@ -286,7 +290,14 @@ export function ReturningUserHome({
   return (
     <div className="flex w-full flex-col">
       {/* Hero Band (Figma node 4219:3440) */}
-      <section className="flex w-full flex-col items-center bg-transparent px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
+      <section className="relative flex w-full flex-col items-center bg-transparent px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
+        <div className="absolute right-5 top-[-40px] z-20 lg:right-10 lg:top-[-48px]">
+          <CreditBadge
+            balance={creditBalance}
+            open={creditSheetOpen}
+            onOpenChange={setCreditSheetOpen}
+          />
+        </div>
         <div className="mx-auto flex w-full max-w-[764px] flex-col items-center gap-2">
           <h1 className="text-[clamp(2rem,1.45rem+2.2vw,3rem)] font-normal leading-[1.3] tracking-[-0.015em] text-foreground">
             What are you{" "}

@@ -113,6 +113,7 @@ export async function useDesignAction(input: {
   templateId: string;
   format?: "status" | "ig_post" | "story" | "fb_post" | "a4";
   themeId?: string;
+  applyBrandKit?: boolean;
 }): Promise<Result<{ draftId: string }, AppError>> {
   const draftRes = await createDraftFromTemplate(input);
   if (!draftRes.ok) return draftRes;
