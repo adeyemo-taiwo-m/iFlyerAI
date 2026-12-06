@@ -209,7 +209,7 @@ export function BillingPage({
               <Button
                 type="button"
                 variant="brand"
-                size="sm"
+                size="md"
                 className="ml-auto shrink-0"
                 onClick={() => setPaymentMethodMessage("Choose a credit pack below to securely update your payment method with Paystack.")}
               >
