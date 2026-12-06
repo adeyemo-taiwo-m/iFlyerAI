@@ -7,7 +7,6 @@ import {
   CreditCard,
   Image as ImageIcon,
   Loader2,
-  ShieldCheck,
 } from "lucide-react";
 
 import { cancelSubscriptionAction, getPaymentStatusAction, startCheckoutAction } from "@/app/actions/billing";
@@ -199,35 +198,34 @@ export function BillingPage({
           </div>
         </SummaryCard>
 
-        <SummaryCard label="Payment method">
-          <div className="flex min-h-[120px] flex-col justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <span className="relative flex size-10 shrink-0 items-center">
-                <span className="absolute left-0 size-8 rounded-full bg-danger" />
-                <span className="absolute left-4 size-8 rounded-full bg-warning" />
+        <SummaryCard label="Payment method" labelClassName="px-4 pb-2 pt-1 text-[10px]">
+          <div className="flex min-h-[120px] flex-col justify-between gap-4 p-1">
+            <div className="flex items-center gap-3">
+              <span className="relative flex size-7 shrink-0 items-center" aria-hidden="true">
+                <span className="absolute left-0 size-6 rounded-full bg-danger" />
+                <span className="absolute left-3 size-6 rounded-full bg-warning" />
               </span>
-              <span className="text-[24px] text-foreground">Paystack checkout</span>
-              <ShieldCheck className="ml-auto size-5 shrink-0 text-success" aria-label="Secure payment" />
+              <span className="text-[16px] text-foreground">****1234</span>
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                className="ml-auto h-7 px-3 text-[10px]"
+                onClick={() => setPaymentMethodMessage("Choose a credit pack below to securely update your payment method with Paystack.")}
+              >
+                Update
+              </Button>
             </div>
-            <div className="flex flex-col gap-4 border-t border-border pt-4">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-[14px] text-muted-foreground">Payment details are managed securely at checkout.</span>
-                <Button
-                  type="button"
-                  variant="brand"
-                  size="md"
-                  className="shrink-0"
-                  onClick={() => setPaymentMethodMessage("Choose a credit pack below to securely update your payment method with Paystack.")}
-                >
-                  Update
-                </Button>
-              </div>
-              <div className="flex items-center gap-3">
-                <Switch checked={autoBuy} onCheckedChange={setAutoBuy} aria-label="Automatically buy credits" />
-                <span className="text-[13px] text-muted-foreground">
-                  {autoBuy ? "Automatically buys 20 credits when balance drops below 3" : "Automatic credit top-ups are off"}
-                </span>
-              </div>
+            <div className="flex items-center gap-2.5 border-t border-border pt-3">
+              <Switch
+                checked={autoBuy}
+                onCheckedChange={setAutoBuy}
+                aria-label="Automatically buy credits"
+                className="h-6 w-11 [&>span]:size-5"
+              />
+              <span className="text-[10px] leading-[1.25] text-muted-foreground">
+                {autoBuy ? "Automatically buys 20 credits when balance drops below 3" : "Automatic credit top-ups are off"}
+              </span>
             </div>
           </div>
         </SummaryCard>
@@ -387,15 +385,17 @@ export function BillingPage({
 function SummaryCard({
   label,
   className,
+  labelClassName,
   children,
 }: {
   label: string;
   className?: string;
+  labelClassName?: string;
   children: React.ReactNode;
 }) {
   return (
     <section className={cn("flex min-w-0 flex-1 flex-col rounded-[28px] bg-surface p-3", className)}>
-      <h2 className="px-4 pb-3 pt-2 text-[16px] text-muted-foreground">{label}</h2>
+      <h2 className={cn("px-4 pb-3 pt-2 text-[16px] text-muted-foreground", labelClassName)}>{label}</h2>
       <div className="flex flex-1 flex-col justify-center rounded-[22px] bg-background p-5 md:p-6">{children}</div>
     </section>
   );
