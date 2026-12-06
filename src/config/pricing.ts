@@ -27,15 +27,21 @@ export type PlanConfig = {
 export const CREDIT_PACKS: readonly CreditPackConfig[] = [
   {
     id: "pack-10",
-    name: "10 flyer credits",
+    name: "Starter Pack",
     credits: 10,
     priceKobo: 500_000, // ₦5,000 proposal [H]
   },
   {
     id: "pack-25",
-    name: "25 flyer credits",
+    name: "Growth Pack",
     credits: 25,
     priceKobo: 1_000_000, // ₦10,000 proposal [H]
+  },
+  {
+    id: "pack-100",
+    name: "Studio/Agency Pack",
+    credits: 100,
+    priceKobo: 2_000_000, // ₦20,000 proposal [H]
   },
 ] as const;
 
