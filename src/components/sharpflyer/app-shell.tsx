@@ -55,10 +55,10 @@ const MOBILE_TABS = [
 const DESKTOP_NAV = [
   { href: "/app", label: "Home", icon: Home, matchExact: true },
   { href: "/app/templates", label: "Templates", icon: LayoutTemplate, matchExact: false },
+  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
   { href: "/app/create", label: "Create", icon: Sparkles, matchExact: false },
   { href: "/app/flyers", label: "My flyers", icon: Images, matchExact: false },
   { href: "/app/brand", label: "Brand", icon: Palette, matchExact: false },
-  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
 ] as const;
 
 function resolvePageTitle(pathname: string): {
@@ -85,10 +85,10 @@ function resolvePageTitle(pathname: string): {
     return { title: "", isEditor: false };
   }
   if (pathname.startsWith("/app/brand")) {
-    return { title: "Brand profile", backHref: "/app/settings", isEditor: false };
+    return { title: "", backHref: "/app/settings", isEditor: false };
   }
   if (pathname.startsWith("/app/billing")) {
-    return { title: "Billing and credits", backHref: "/app/settings", isEditor: false };
+    return { title: "", isEditor: false };
   }
   if (pathname.startsWith("/app/settings")) {
     return { title: "Account", isEditor: false };

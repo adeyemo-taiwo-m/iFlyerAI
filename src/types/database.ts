@@ -41,11 +41,15 @@ export type BrandProfileRow = {
   id: string;
   user_id: string;
   business_name: string;
+  tagline?: string | null;
   phone_e164: string;
+  instagram_handle?: string | null;
   address: string | null;
+  website?: string | null;
   logo_asset_id: string | null;
   primary_color: string | null;
   secondary_color: string | null;
+  font_family?: "Inter" | "Noto Sans" | "DM Sans" | null;
   created_at: string;
   updated_at: string;
 };

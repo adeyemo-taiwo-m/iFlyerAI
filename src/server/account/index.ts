@@ -19,11 +19,15 @@ export type AccountServiceOptions = {
 
 function normalizeBrandInput(input: BrandProfileInput | OnboardingInput): Result<{
   businessName: string;
+  tagline: string | null;
   phoneE164: string;
+  instagramHandle: string | null;
   address: string | null;
+  website: string | null;
   logoAssetId: string | null;
   primaryColor: string | null;
   secondaryColor: string | null;
+  fontFamily: "Inter" | "Noto Sans" | "DM Sans" | null;
 }, AppError> {
   const parsed = ("businessType" in input ? OnboardingInputSchema : BrandProfileInputSchema).safeParse(input);
   if (!parsed.success) return err(createAppError("VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Check your details and try again."));
@@ -31,11 +35,15 @@ function normalizeBrandInput(input: BrandProfileInput | OnboardingInput): Result
   if (!phone.ok) return phone;
   return ok({
     businessName: parsed.data.businessName,
+    tagline: parsed.data.tagline?.trim() || null,
     phoneE164: phone.value.e164,
+    instagramHandle: parsed.data.instagramHandle?.trim() || null,
     address: parsed.data.address?.trim() || null,
+    website: parsed.data.website?.trim() || null,
     logoAssetId: parsed.data.logoAssetId?.trim() || null,
     primaryColor: parsed.data.primaryColor || null,
     secondaryColor: parsed.data.secondaryColor || null,
+    fontFamily: parsed.data.fontFamily ?? "Inter",
   });
 }
 
@@ -68,11 +76,15 @@ export async function saveBrandProfile(
   return repo.upsertBrandProfile({
     user_id: authRes.value.user.id,
     business_name: normalized.value.businessName,
+    tagline: normalized.value.tagline,
     phone_e164: normalized.value.phoneE164,
+    instagram_handle: normalized.value.instagramHandle,
     address: normalized.value.address,
+    website: normalized.value.website,
     logo_asset_id: normalized.value.logoAssetId,
     primary_color: normalized.value.primaryColor,
     secondary_color: normalized.value.secondaryColor,
+    font_family: normalized.value.fontFamily,
   });
 }
 
@@ -96,11 +108,15 @@ export async function saveOnboarding(
   const brandRes = repo.upsertBrandProfile({
     user_id: authRes.value.user.id,
     business_name: normalized.value.businessName,
+    tagline: normalized.value.tagline,
     phone_e164: normalized.value.phoneE164,
+    instagram_handle: normalized.value.instagramHandle,
     address: normalized.value.address,
+    website: normalized.value.website,
     logo_asset_id: normalized.value.logoAssetId,
     primary_color: normalized.value.primaryColor,
     secondary_color: normalized.value.secondaryColor,
+    font_family: normalized.value.fontFamily,
   });
   if (!brandRes.ok) return brandRes;
   const profileRes = repo.updateProfile(authRes.value.user.id, {
