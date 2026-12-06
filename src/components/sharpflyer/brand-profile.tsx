@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import brandFlyerPreview from "../../../public/flyers-images/brand-flyer.png";
 import {
   Check,
   CheckCircle2,
@@ -390,8 +391,8 @@ export function BrandProfile({
 
           <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] border-4 border-background bg-background shadow-2">
             <Image
-              src="/flyers-images/brand-flyer.png"
-              alt="Live preview of a branded promotional flyer"
+              src={brandFlyerPreview}
+              alt="Live preview of Mystique World Anniversary Sales branded flyer"
               fill
               priority
               sizes="(max-width: 1279px) 100vw, 420px"
@@ -402,7 +403,7 @@ export function BrandProfile({
 
           <div className="flex items-center gap-3 rounded-full border border-border bg-background px-4 py-3">
             <ImageIcon className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate text-callout text-foreground">Weekend-Skincare-Flash-Sale.png</span>
+            <span className="min-w-0 flex-1 truncate text-callout text-foreground">Mystique-World-Anniversary-Sales.png</span>
             <span className="shrink-0 border-l border-border pl-3 text-caption text-muted-foreground">1080 × 1350 px</span>
           </div>
 
