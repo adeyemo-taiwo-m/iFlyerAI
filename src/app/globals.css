@@ -20,8 +20,9 @@
   color-scheme: light;
 
   /* Typography primitives */
-  --font-family-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-family-sans: var(--font-inter, "Inter"), system-ui, sans-serif;
   --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-letter-spacing: 0;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -48,54 +49,121 @@
   --leading-body: 1.5;
   --leading-relaxed: 1.7;
 
-  --tracking-tighter: -0.035em;
-  --tracking-tight: -0.028em;
-  --tracking-heading: -0.022em;
-  --tracking-body: -0.006em;
+  --tracking-tighter: 0;
+  --tracking-tight: 0;
+  --tracking-heading: 0;
+  --tracking-body: 0;
   --tracking-normal: 0;
-  --tracking-label: 0.005em;
+  --tracking-label: 0;
 
-  /* Neutral palette */
+  /* Exact Figma text styles. Use these with the `font` shorthand. */
+  --font-heading-h1: 600 40px/1.25 var(--font-family-sans);
+  --font-heading-h2: 600 32px/1.25 var(--font-family-sans);
+  --font-heading-h3: 600 24px/1.25 var(--font-family-sans);
+  --font-heading-h4: 600 18px/1.25 var(--font-family-sans);
+  --font-heading-h5: 600 14px/1.25 var(--font-family-sans);
+  --font-body-16-regular: 400 16px/1.5 var(--font-family-sans);
+  --font-body-16-medium: 500 16px/1.5 var(--font-family-sans);
+  --font-body-14-regular: 400 14px/1.5 var(--font-family-sans);
+  --font-body-14-medium: 500 14px/1.5 var(--font-family-sans);
+  --font-body-12-regular: 400 12px/1.5 var(--font-family-sans);
+  --font-body-12-medium: 500 12px/1.5 var(--font-family-sans);
+  --font-label-20-regular: 400 20px/1.25 var(--font-family-sans);
+  --font-label-20-semibold: 600 20px/1.25 var(--font-family-sans);
+  --font-label-16-regular: 400 16px/1.25 var(--font-family-sans);
+  --font-label-16-semibold: 600 16px/1.25 var(--font-family-sans);
+  --font-label-14-regular: 400 14px/1.25 var(--font-family-sans);
+  --font-label-14-semibold: 600 14px/1.25 var(--font-family-sans);
+  --font-label-12-regular: 400 12px/1.25 var(--font-family-sans);
+  --font-label-12-semibold: 600 12px/1.25 var(--font-family-sans);
+  --font-original-h1: 400 48px/1.4 var(--font-family-sans);
+  --font-original-h2: 400 40px/1.2 var(--font-family-sans);
+  --font-original-h3: 400 33px/1.4 var(--font-family-sans);
+  --font-original-h4: 400 28px/1.4 var(--font-family-sans);
+  --font-original-h5: 400 23px/1.4 var(--font-family-sans);
+  --font-original-title-1: 400 19px/1.4 var(--font-family-sans);
+  --font-original-title-2: 400 16px/1.4 var(--font-family-sans);
+  --font-original-body: 400 13px/1.4 var(--font-family-sans);
+  --font-original-caption: 400 11px/1.4 var(--font-family-sans);
+  --font-original-h1-bold: 600 48px/1 var(--font-family-sans);
+  --font-original-h2-bold: 500 40px/1.2 var(--font-family-sans);
+  --font-original-h3-bold: 600 33px/1.2 var(--font-family-sans);
+  --font-original-h4-bold: 700 28px/1.4 var(--font-family-sans);
+  --font-original-h5-bold: 600 23px/1 var(--font-family-sans);
+  --font-original-title-1-bold: 600 19px/1.4 var(--font-family-sans);
+  --font-original-title-2-bold: 700 16px/1.4 var(--font-family-sans);
+  --font-original-body-bold: 700 13px/1.4 var(--font-family-sans);
+  --font-original-caption-bold: 700 11px/1.4 var(--font-family-sans);
+  --font-buttons-library-title: 600 32px/40px var(--font-family-sans);
+  --font-original-body-regular-12: 400 8px/1.5 var(--font-family-sans);
+
+  /* Neutral palette — Figma / Shark */
   --color-white: #ffffff;
   --color-black: #000000;
+  --color-base-white: #ffffff;
   --color-neutral-25: #fcfcfd;
-  --color-neutral-50: #f9fafb;
-  --color-neutral-100: #f5f5f7;
-  --color-neutral-150: #eeeeF0;
-  --color-neutral-200: #e8e8ed;
-  --color-neutral-300: #d2d2d7;
-  --color-neutral-400: #a1a1a6;
-  --color-neutral-500: #86868b;
-  --color-neutral-600: #6e6e73;
-  --color-neutral-700: #515154;
-  --color-neutral-800: #343436;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #f4f4f5;
+  --color-neutral-150: #eeeeef;
+  --color-neutral-200: #e5e5e6;
+  --color-neutral-300: #d5d5d7;
+  --color-neutral-400: #a3a3a8;
+  --color-neutral-500: #737378;
+  --color-neutral-600: #545459;
+  --color-neutral-700: #414144;
+  --color-neutral-800: #282829;
   --color-neutral-900: #1d1d1f;
+  --color-neutral-950: #09090b;
 
-  /* Brand palette */
-  --color-blue-50: #e8f1fd;
-  --color-blue-100: #d9eaff;
-  --color-blue-200: #b7d7ff;
-  --color-blue-300: #82bdff;
-  --color-blue-400: #4ba5ff;
-  --color-blue-500: #2997ff;
-  --color-blue-600: #0071e3;
-  --color-blue-700: #0066cc;
-  --color-blue-800: #0059b3;
-  --color-blue-900: #004a96;
+  /* Primary palette — Figma / Blue Ribbon */
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-300: #93c5fd;
+  --color-primary-400: #60a5fa;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --color-primary-900: #1e3a8a;
+  --color-primary-950: #172554;
 
-  /* Feedback palette */
-  --color-green-50: #e9f6ec;
-  --color-green-500: #2e9b4b;
-  --color-green-600: #1f7a35;
-  --color-green-700: #176129;
-  --color-amber-50: #fff3e5;
-  --color-amber-500: #d96b00;
-  --color-amber-600: #b25000;
-  --color-amber-700: #8f4000;
-  --color-red-50: #fdebec;
-  --color-red-500: #e33b4d;
-  --color-red-600: #c0001a;
-  --color-red-700: #980014;
+  /* Compatibility aliases for existing product code. */
+  --color-blue-50: var(--color-primary-50);
+  --color-blue-100: var(--color-primary-100);
+  --color-blue-200: var(--color-primary-200);
+  --color-blue-300: var(--color-primary-300);
+  --color-blue-400: var(--color-primary-400);
+  --color-blue-500: var(--color-primary-500);
+  --color-blue-600: var(--color-primary-600);
+  --color-blue-700: var(--color-primary-700);
+  --color-blue-800: var(--color-primary-800);
+  --color-blue-900: var(--color-primary-900);
+
+  /* Feedback palette — Figma */
+  --color-warning-100: #fef3c7;
+  --color-warning-300: #fcd34d;
+  --color-warning-500: #f59e0b;
+  --color-danger-100: #fee2e2;
+  --color-danger-300: #fca5a5;
+  --color-danger-500: #ef4444;
+  --color-success-100: #dcfce7;
+  --color-success-300: #86efac;
+  --color-success-700: #15803d;
+
+  /* Compatibility feedback aliases. */
+  --color-green-50: var(--color-success-100);
+  --color-green-500: var(--color-success-300);
+  --color-green-600: var(--color-success-700);
+  --color-green-700: var(--color-success-700);
+  --color-amber-50: var(--color-warning-100);
+  --color-amber-500: var(--color-warning-500);
+  --color-amber-600: var(--color-warning-500);
+  --color-amber-700: var(--color-warning-500);
+  --color-red-50: var(--color-danger-100);
+  --color-red-500: var(--color-danger-500);
+  --color-red-600: #b91c1c;
+  --color-red-700: #991b1b;
 
   /* Spacing scale */
   --space-0: 0;
@@ -132,7 +200,7 @@
   --elevation-2: 0 4px 12px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.04);
   --elevation-3: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 8px rgb(0 0 0 / 0.05);
   --elevation-4: 0 24px 64px rgb(0 0 0 / 0.16), 0 4px 16px rgb(0 0 0 / 0.06);
-  --focus-shadow: 0 0 0 3px rgb(0 113 227 / 0.22);
+  --focus-shadow: var(--button-focus-ring);
 
   /* Motion */
   --duration-instant: 75ms;
@@ -156,13 +224,180 @@
   /* Component dimensions */
   --control-height-sm: 2.25rem;
   --control-height-md: 2.75rem;
-  --control-height-lg: 3.25rem;
+  --control-height-lg: 3rem;
   --control-height-xl: 3.5rem;
   --field-height: 3rem;
   --button-radius: var(--shape-radius-full);
-  --field-radius: var(--shape-radius-md);
+  --field-radius: 1rem;
   --button-icon-size: 1.25rem;
   --field-horizontal-padding: 1rem;
+
+  /* Figma foundation colours retained for legacy components and exports. */
+  --foundation-yellow-50: #fff2e5;
+  --foundation-yellow-100: #ecddcc;
+  --foundation-yellow-200: #e3cdb3;
+  --foundation-yellow-300: #d6b690;
+  --foundation-yellow-400: #cea87b;
+  --foundation-yellow-500: #c2925a;
+  --foundation-yellow-600: #b18552;
+  --foundation-yellow-700: #8a6840;
+  --foundation-yellow-800: #6b5032;
+  --foundation-yellow-900: #513d26;
+  --foundation-white-light: #fdfdfd;
+  --foundation-white-light-hover: #fbfbfb;
+  --foundation-white-light-active: #f7f7f7;
+  --foundation-white-normal: #e6e6e6;
+  --foundation-white-normal-hover: #cfcfcf;
+  --foundation-white-normal-active: #b8b8b8;
+  --foundation-white-dark: #adadad;
+  --foundation-white-dark-hover: #8a8a8a;
+  --foundation-white-dark-active: #676767;
+  --foundation-white-darker: #2c2b2b;
+
+  /* Figma button variables */
+  --button-color-white: var(--color-base-white);
+  --button-color-ink: var(--color-neutral-800);
+  --button-color-muted: var(--color-neutral-500);
+  --button-color-border: var(--color-neutral-300);
+  --button-color-border-hover: var(--color-neutral-400);
+  --button-color-subtle: var(--color-neutral-50);
+  --button-color-neutral-100: var(--color-neutral-100);
+  --button-color-disabled-bg: var(--color-neutral-200);
+  --button-color-primary: var(--color-primary-600);
+  --button-color-primary-hover: var(--color-primary-700);
+  --button-color-primary-pressed: var(--color-primary-800);
+  --button-color-soft: var(--color-primary-50);
+  --button-color-soft-hover: var(--color-primary-100);
+  --button-color-soft-pressed: var(--color-primary-200);
+  --button-color-focus: var(--color-primary-200);
+  --button-color-danger: #b91c1c;
+  --button-color-danger-hover: #991b1b;
+  --button-color-danger-pressed: #7f1d1d;
+  --button-color-danger-soft: #fef2f2;
+  --button-dimension-pill: 999px;
+  --button-dimension-icon-radius: 12px;
+  --button-dimension-small-radius: 10px;
+  --button-dimension-gap: 8px;
+  --button-dimension-small-height: 36px;
+  --button-dimension-medium-height: 44px;
+  --button-dimension-large-height: 48px;
+  --button-dimension-small-padding: 16px;
+  --button-dimension-medium-padding: 20px;
+  --button-dimension-large-padding: 24px;
+  --button-border-width: 1px;
+  --button-focus-border-width: 2px;
+  --button-focus-border-color: var(--button-color-primary);
+  --button-focus-ring: 0 0 0 4px var(--button-color-focus);
+  --button-font-small: var(--font-body-12-medium);
+  --button-font-medium: var(--font-body-14-medium);
+  --button-font-large: var(--font-body-14-medium);
+  --button-primary-fg: var(--button-color-white);
+  --button-secondary-fg: var(--button-color-ink);
+  --button-secondary-bg: var(--button-color-white);
+  --button-secondary-bg-hover: var(--button-color-subtle);
+  --button-secondary-bg-pressed: var(--button-color-neutral-100);
+  --button-tertiary-fg: var(--button-color-primary-hover);
+  --button-tertiary-bg: transparent;
+  --button-tertiary-bg-hover: var(--button-color-soft);
+  --button-tertiary-bg-pressed: var(--button-color-soft-hover);
+  --button-light-fg: var(--button-color-primary-pressed);
+  --button-light-bg: var(--button-color-soft);
+  --button-light-bg-hover: var(--button-color-soft-hover);
+  --button-light-bg-pressed: var(--button-color-soft-pressed);
+  --button-danger-fg: var(--button-color-white);
+  --button-disabled-fg: var(--button-color-muted);
+  --icon-button-tertiary-bg: var(--button-color-soft);
+  --icon-button-tertiary-bg-hover: var(--button-color-soft-hover);
+  --icon-button-tertiary-bg-pressed: var(--button-color-soft-pressed);
+
+  /* Figma input variables */
+  --input-width: 320px;
+  --input-height: 48px;
+  --input-radius: 16px;
+  --input-padding-inline: 16px;
+  --input-gap: 8px;
+  --input-border-width: 1px;
+  --input-border-width-active: 2px;
+  --input-bg: var(--color-base-white);
+  --input-bg-disabled: var(--color-neutral-100);
+  --input-border: var(--color-neutral-300);
+  --input-border-disabled: var(--color-neutral-300);
+  --input-border-active: var(--color-success-700);
+  --input-border-success: var(--color-success-700);
+  --input-border-error: var(--button-color-danger);
+  --input-fg: var(--color-neutral-800);
+  --input-placeholder-fg: var(--color-neutral-500);
+  --input-disabled-fg: var(--color-neutral-500);
+  --input-helper-fg: var(--color-neutral-500);
+  --input-success-fg: var(--color-success-700);
+  --input-error-fg: var(--button-color-danger);
+  --input-value-font: var(--font-body-14-regular);
+  --input-helper-font: var(--font-body-12-regular);
+
+  /* Other Figma component variables */
+  --icon-size-16: 16px;
+  --icon-size-20: 20px;
+  --icon-size-24: 24px;
+  --icon-size-32: 32px;
+  --icon-stroke-lucide-fixed: 1.75;
+  --icon-stroke-lucide-scaled-16: 1.166667;
+  --icon-stroke-lucide-scaled-20: 1.458333;
+  --icon-stroke-lucide-scaled-24: 1.75;
+  --icon-stroke-lucide-scaled-32: 2.333333;
+  --icon-stroke-lucide-rounded-cap: round;
+  --icon-stroke-lucide-rounded-join: round;
+  --icon-size-akar: 12px;
+  --icon-stroke-akar: 1;
+  --icons-foreground: var(--color-neutral-900);
+  --collection-1-color: var(--color-base-white);
+  --button-container-width: 560px;
+  --button-container-radius: 20px;
+  --button-container-padding: 24px;
+  --button-container-gap: 12px;
+  --button-container-copy-gap: 4px;
+  --button-container-border-width: 1px;
+  --button-container-bg: var(--color-base-white);
+  --button-container-border: var(--color-neutral-300);
+  --button-container-brand-bg: var(--color-primary-50);
+  --button-container-brand-border: var(--color-primary-200);
+  --input-list-width: 300px;
+  --input-list-gap: 8px;
+  --input-list-row-gap: 8px;
+  --input-list-control-size: 24px;
+  --input-list-label-fg: #57595a;
+  --input-list-value-fg: #363939;
+  --pill-radius: 100px;
+  --pill-gap: 8px;
+  --pill-border-width: 1px;
+  --pill-height-small: 36px;
+  --pill-height-large: 48px;
+  --pill-padding-inline-small: 16px;
+  --pill-padding-inline-large: 24px;
+  --pill-font: var(--font-body-14-regular);
+  --pill-selected-bg: #363939;
+  --pill-selected-fg: var(--color-base-white);
+  --pill-unselected-bg: transparent;
+  --pill-unselected-fg: #363939;
+  --pill-unselected-border: #d2d3d3;
+  --prompt-box-width: 720px;
+  --prompt-box-radius: 16px;
+  --prompt-box-padding: 16px;
+  --prompt-box-border-width: 1px;
+  --prompt-box-bg: var(--color-base-white);
+  --prompt-box-border: var(--color-neutral-400);
+  --prompt-box-unfilled-gap: 38px;
+  --prompt-box-filled-gap: 0px;
+  --prompt-textarea-height: 97px;
+  --prompt-toolbar-padding-top: 12px;
+  --prompt-toolbar-divider: var(--foundation-white-normal);
+  --wireframe-space-unit: 8px;
+  --wireframe-color-white: #ffffff;
+  --wireframe-color-gray-100: #f3f4f6;
+  --wireframe-color-gray-200: #e5e7eb;
+  --wireframe-color-gray-300: #d1d5db;
+  --wireframe-color-gray-400: #9ca3af;
+  --wireframe-color-gray-600: #4b5563;
+  --wireframe-color-gray-900: #111827;
 
   /* Semantic surface and content tokens */
   --background: var(--color-white);
@@ -172,12 +407,12 @@
   --popover: var(--color-white);
   --popover-foreground: var(--color-neutral-900);
 
-  --primary: var(--color-neutral-900);
-  --primary-foreground: var(--color-white);
-  --secondary: var(--color-neutral-100);
+  --primary: var(--button-color-primary);
+  --primary-foreground: var(--button-color-white);
+  --secondary: var(--color-neutral-50);
   --secondary-foreground: var(--color-neutral-900);
   --muted: var(--color-neutral-100);
-  --muted-foreground: var(--color-neutral-600);
+  --muted-foreground: var(--color-neutral-500);
   --accent: var(--color-neutral-100);
   --accent-foreground: var(--color-neutral-900);
 
@@ -185,56 +420,56 @@
   --surface-2: var(--color-neutral-200);
   --surface-raised: var(--color-white);
   --surface-sunken: var(--color-neutral-50);
-  --border: rgb(0 0 0 / 0.08);
-  --border-strong: rgb(0 0 0 / 0.14);
-  --input: var(--surface);
-  --ring: var(--color-blue-600);
+  --border: var(--color-neutral-300);
+  --border-strong: var(--color-neutral-400);
+  --input: var(--input-bg);
+  --ring: var(--button-color-primary);
 
-  --brand: var(--color-blue-600);
-  --brand-hover: var(--color-blue-700);
-  --brand-active: var(--color-blue-800);
-  --brand-foreground: var(--color-white);
-  --brand-text: var(--color-blue-700);
-  --brand-tint: var(--color-blue-50);
+  --brand: var(--color-primary-600);
+  --brand-hover: var(--color-primary-700);
+  --brand-active: var(--color-primary-800);
+  --brand-foreground: var(--color-base-white);
+  --brand-text: var(--color-primary-700);
+  --brand-tint: var(--color-primary-50);
 
-  --success: var(--color-green-600);
-  --success-text: var(--color-green-700);
-  --success-tint: var(--color-green-50);
-  --warning: var(--color-amber-600);
-  --warning-text: var(--color-amber-700);
-  --warning-tint: var(--color-amber-50);
-  --danger: var(--color-red-600);
-  --danger-text: var(--color-red-700);
-  --danger-tint: var(--color-red-50);
-  --destructive: var(--color-red-600);
-  --info-tint: var(--color-blue-50);
+  --success: var(--color-success-700);
+  --success-text: var(--color-success-700);
+  --success-tint: var(--color-success-100);
+  --warning: var(--color-warning-500);
+  --warning-text: var(--color-warning-500);
+  --warning-tint: var(--color-warning-100);
+  --danger: var(--color-danger-500);
+  --danger-text: var(--button-color-danger);
+  --danger-tint: var(--button-color-danger-soft);
+  --destructive: var(--button-color-danger);
+  --info-tint: var(--color-primary-50);
   --inverse: var(--color-neutral-900);
   --inverse-foreground: var(--color-neutral-100);
   --overlay: rgb(0 0 0 / 0.4);
 
   /* Component semantic tokens */
-  --button-primary-background: var(--brand);
-  --button-primary-background-hover: var(--brand-hover);
-  --button-primary-background-active: var(--brand-active);
-  --button-primary-foreground: var(--brand-foreground);
-  --button-secondary-background: var(--secondary);
-  --button-secondary-background-hover: var(--surface-2);
-  --button-secondary-foreground: var(--foreground);
-  --button-ghost-background-hover: var(--secondary);
-  --button-danger-background: var(--destructive);
-  --button-danger-background-hover: var(--color-red-700);
-  --field-background: var(--surface);
-  --field-background-focus: var(--background);
-  --field-border: transparent;
-  --field-border-focus: var(--ring);
-  --field-placeholder: var(--muted-foreground);
+  --button-primary-background: var(--button-color-primary);
+  --button-primary-background-hover: var(--button-color-primary-hover);
+  --button-primary-background-active: var(--button-color-primary-pressed);
+  --button-primary-foreground: var(--button-primary-fg);
+  --button-secondary-background: var(--button-secondary-bg);
+  --button-secondary-background-hover: var(--button-secondary-bg-hover);
+  --button-secondary-foreground: var(--button-secondary-fg);
+  --button-ghost-background-hover: var(--button-color-subtle);
+  --button-danger-background: var(--button-color-danger);
+  --button-danger-background-hover: var(--button-color-danger-hover);
+  --field-background: var(--input-bg);
+  --field-background-focus: var(--input-bg);
+  --field-border: var(--input-border);
+  --field-border-focus: var(--input-border-active);
+  --field-placeholder: var(--input-placeholder-fg);
 
   /* Data visualisation colours */
-  --chart-1: var(--color-blue-600);
+  --chart-1: var(--color-primary-600);
   --chart-2: var(--color-neutral-900);
   --chart-3: var(--color-neutral-600);
-  --chart-4: var(--color-green-600);
-  --chart-5: var(--color-amber-600);
+  --chart-4: var(--color-success-700);
+  --chart-5: var(--color-warning-500);
 
   /* Backwards-compatible aliases used by existing components */
   --radius: var(--shape-radius-md);
@@ -390,120 +625,96 @@
 
 /* Typography utilities used throughout the product */
 @utility text-display-xl {
-  font-size: clamp(2.75rem, 1.5rem + 5vw, 4.5rem);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tighter);
-  font-weight: var(--font-weight-bold);
+  font: var(--font-original-h1-bold);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-display {
-  font-size: clamp(2.25rem, 1.4rem + 3.5vw, 3.5rem);
-  line-height: 1.06;
-  letter-spacing: -0.03em;
-  font-weight: var(--font-weight-bold);
+  font: var(--font-heading-h1);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-h1 {
-  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.5rem);
-  line-height: var(--leading-snug);
-  letter-spacing: var(--tracking-tight);
-  font-weight: var(--font-weight-bold);
+  font: var(--font-heading-h1);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-h2 {
-  font-size: clamp(1.5rem, 1.3rem + 0.8vw, 1.875rem);
-  line-height: var(--leading-heading);
-  letter-spacing: var(--tracking-heading);
-  font-weight: var(--font-weight-semibold);
+  font: var(--font-heading-h2);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-h3 {
-  font-size: var(--text-2xl);
-  line-height: 1.25;
-  letter-spacing: -0.018em;
-  font-weight: var(--font-weight-semibold);
+  font: var(--font-heading-h3);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-h4 {
-  font-size: var(--text-lg);
-  line-height: 1.3;
-  letter-spacing: -0.012em;
-  font-weight: var(--font-weight-semibold);
+  font: var(--font-heading-h4);
+  letter-spacing: var(--font-letter-spacing);
+}
+
+@utility text-h5 {
+  font: var(--font-heading-h5);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-body-lg {
-  font-size: var(--text-lg);
-  line-height: var(--leading-body);
-  letter-spacing: -0.011em;
+  font: var(--font-label-20-regular);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-body {
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
-  letter-spacing: var(--tracking-body);
-  font-weight: var(--font-weight-regular);
+  font: var(--font-body-16-regular);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-body-strong {
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
-  letter-spacing: var(--tracking-body);
-  font-weight: var(--font-weight-semibold);
+  font: var(--font-body-16-medium);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-callout {
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  letter-spacing: var(--tracking-body);
-  font-weight: var(--font-weight-medium);
+  font: var(--font-body-14-medium);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-small {
-  font-size: var(--text-sm);
-  line-height: 1.45;
+  font: var(--font-body-14-regular);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-caption {
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  font: var(--font-body-12-regular);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-micro {
-  font-size: var(--text-xs);
-  line-height: 1.3;
-  font-weight: var(--font-weight-medium);
-  letter-spacing: var(--tracking-label);
+  font: var(--font-body-12-medium);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-label {
-  font-size: var(--text-sm);
-  line-height: 1.25;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-body);
+  font: var(--font-label-14-semibold);
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-overline {
-  font-size: var(--text-xs);
-  line-height: 1.25;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.08em;
+  font: var(--font-label-12-semibold);
+  letter-spacing: var(--font-letter-spacing);
   text-transform: uppercase;
 }
 
 @utility text-price-xl {
-  font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem);
-  line-height: var(--leading-none);
+  font: var(--font-original-h1-bold);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.03em;
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @utility text-price {
-  font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
-  line-height: 1.2;
+  font: var(--font-label-20-semibold);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--font-letter-spacing);
 }
 
 @layer base {
@@ -576,6 +787,14 @@
 
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):focus {
     background: var(--field-background-focus);
+    border-color: var(--input-border-active);
+    border-width: var(--input-border-width-active);
+  }
+
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):disabled {
+    color: var(--input-disabled-fg);
+    background: var(--input-bg-disabled);
+    border-color: var(--input-border-disabled);
   }
 
   :where(input, textarea, select, button, [role="button"]):focus-visible {
@@ -584,11 +803,12 @@
   }
 
   :where(input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"]) {
-    border-color: var(--danger);
+    color: var(--input-error-fg);
+    border-color: var(--input-border-error);
   }
 
   :where(input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"]):focus-visible {
-    outline-color: var(--danger);
+    outline-color: var(--input-border-error);
   }
 
   :where(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote) {
@@ -656,15 +876,14 @@
     min-height: var(--control-height-md);
     align-items: center;
     justify-content: center;
-    gap: var(--space-2);
-    padding-inline: 1.375rem;
-    border: 1px solid transparent;
+    gap: var(--button-dimension-gap);
+    padding-inline: var(--button-dimension-medium-padding);
+    border: var(--button-border-width) solid transparent;
     border-radius: var(--button-radius);
     color: var(--button-primary-foreground);
     background: var(--button-primary-background);
-    font-weight: var(--font-weight-medium);
-    line-height: 1;
-    letter-spacing: var(--tracking-body);
+    font: var(--button-font-medium);
+    letter-spacing: var(--font-letter-spacing);
     user-select: none;
     transition:
       background-color var(--duration-fast) var(--ease-standard),
@@ -683,6 +902,12 @@
     transform: scale(0.98);
   }
 
+  .ds-button:focus-visible {
+    border: var(--button-focus-border-width) solid var(--button-focus-border-color);
+    box-shadow: var(--button-focus-ring);
+    outline: none;
+  }
+
   .ds-button:disabled,
   .ds-button[aria-disabled="true"] {
     cursor: not-allowed;
@@ -692,10 +917,12 @@
   .ds-button[data-variant="secondary"] {
     color: var(--button-secondary-foreground);
     background: var(--button-secondary-background);
+    border-color: var(--button-color-border);
   }
 
   .ds-button[data-variant="secondary"]:hover:not(:disabled) {
     background: var(--button-secondary-background-hover);
+    border-color: var(--button-color-border-hover);
   }
 
   .ds-button[data-variant="ghost"] {
@@ -705,6 +932,24 @@
 
   .ds-button[data-variant="ghost"]:hover:not(:disabled) {
     background: var(--button-ghost-background-hover);
+  }
+
+  .ds-button[data-variant="tertiary"] {
+    color: var(--button-tertiary-fg);
+    background: var(--button-tertiary-bg);
+  }
+
+  .ds-button[data-variant="tertiary"]:hover:not(:disabled) {
+    background: var(--button-tertiary-bg-hover);
+  }
+
+  .ds-button[data-variant="light"] {
+    color: var(--button-light-fg);
+    background: var(--button-light-bg);
+  }
+
+  .ds-button[data-variant="light"]:hover:not(:disabled) {
+    background: var(--button-light-bg-hover);
   }
 
   .ds-button[data-variant="danger"] {
@@ -717,28 +962,37 @@
   }
 
   .ds-button[data-size="sm"] {
-    min-height: var(--control-height-sm);
-    padding-inline: var(--space-4);
-    font-size: var(--text-sm);
+    min-height: var(--button-dimension-small-height);
+    padding-inline: var(--button-dimension-small-padding);
+    border-radius: var(--button-dimension-small-radius);
+    font: var(--button-font-small);
   }
 
   .ds-button[data-size="lg"] {
-    min-height: var(--control-height-lg);
-    padding-inline: var(--space-7);
-    font-size: var(--text-md);
-    font-weight: var(--font-weight-semibold);
+    min-height: var(--button-dimension-large-height);
+    padding-inline: var(--button-dimension-large-padding);
+    font: var(--button-font-large);
+  }
+
+  .ds-button:disabled,
+  .ds-button[aria-disabled="true"] {
+    color: var(--button-disabled-fg);
+    background: var(--button-color-disabled-bg);
+    border-color: var(--button-color-disabled-bg);
   }
 
   .ds-field {
     display: flex;
-    min-height: var(--field-height);
+    min-height: var(--input-height);
     width: 100%;
     align-items: center;
-    padding-inline: var(--field-horizontal-padding);
-    border: 1px solid var(--field-border);
-    border-radius: var(--field-radius);
-    color: var(--foreground);
-    background: var(--field-background);
+    gap: var(--input-gap);
+    padding-inline: var(--input-padding-inline);
+    border: var(--input-border-width) solid var(--field-border);
+    border-radius: var(--input-radius);
+    color: var(--input-fg);
+    background: var(--input-bg);
+    font: var(--input-value-font);
     transition:
       background-color var(--duration-fast) var(--ease-standard),
       border-color var(--duration-fast) var(--ease-standard),
@@ -747,15 +1001,29 @@
 
   .ds-field:focus-within {
     background: var(--field-background-focus);
-    border-color: var(--field-border-focus);
-    box-shadow: var(--focus-shadow);
+    border: var(--input-border-width-active) solid var(--field-border-focus);
+    box-shadow: none;
   }
 
   .ds-field[data-invalid="true"] {
-    border-color: var(--danger);
+    border-color: var(--input-border-error);
   }
 
   .ds-field[data-invalid="true"]:focus-within {
-    box-shadow: 0 0 0 3px rgb(192 0 26 / 0.18);
+    border-color: var(--input-border-error);
+    box-shadow: none;
   }
+}
+
+/* Figma variable modes. Apply these attributes to the relevant subtree. */
+[data-collection-1-mode="mode-2"] {
+  --collection-1-color: var(--color-base-white);
+}
+
+[data-icon-color-mode="text"] {
+  --icons-foreground: var(--color-neutral-900);
+}
+
+[data-icon-color-mode="selected"] {
+  --icons-foreground: var(--color-primary-600);
 }
