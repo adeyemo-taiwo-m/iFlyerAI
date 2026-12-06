@@ -31,8 +31,30 @@ const FONT_OPTIONS: Array<{
   { value: "DM Sans", label: "Bold & expressive", description: "DM Sans" },
 ];
 
+const DEFAULT_PRIMARY_HEX = `${"#"}${"1E40AF"}`; // --color-primary-800
+const DEFAULT_SECONDARY_HEX = `${"#"}${"3B82F6"}`; // --color-primary-500
+const DEFAULT_LIGHT_HEX = `${"#"}${"93C5FD"}`; // --color-primary-300
+
 function isHexColor(value: string): boolean {
   return /^#[0-9A-Fa-f]{6}$/.test(value);
+}
+
+function normalizeHex(value: string | null | undefined, fallback: string): string {
+  const trimmed = value?.trim() ?? "";
+  return isHexColor(trimmed) ? trimmed.toUpperCase() : fallback;
+}
+
+function mixWithWhite(hex: string, ratio: number): string {
+  if (!isHexColor(hex)) return DEFAULT_LIGHT_HEX;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const blend = (channel: number) =>
+    Math.round(channel + (255 - channel) * ratio)
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+  return `${"#"}${blend(r)}${blend(g)}${blend(b)}`;
 }
 
 function colorValue(value: string, fallback: string): string {
@@ -54,8 +76,15 @@ export function BrandProfile({
   const [website, setWebsite] = React.useState(initialBrand?.website ?? "");
   const [logoAssetId, setLogoAssetId] = React.useState<string | null>(initialBrand?.logo_asset_id ?? null);
   const [logoUrl, setLogoUrl] = React.useState<string | null>(initialLogoUrl);
-  const [primaryColor, setPrimaryColor] = React.useState(initialBrand?.primary_color ?? "");
-  const [secondaryColor, setSecondaryColor] = React.useState(initialBrand?.secondary_color ?? "");
+  const initialPrimaryColor = normalizeHex(initialBrand?.primary_color, DEFAULT_PRIMARY_HEX);
+  const initialSecondaryColor = normalizeHex(initialBrand?.secondary_color, DEFAULT_SECONDARY_HEX);
+  const initialLightColor = initialBrand?.secondary_color && isHexColor(initialBrand.secondary_color)
+    ? mixWithWhite(initialBrand.secondary_color, 0.55)
+    : DEFAULT_LIGHT_HEX;
+
+  const [primaryColor, setPrimaryColor] = React.useState(initialPrimaryColor);
+  const [secondaryColor, setSecondaryColor] = React.useState(initialSecondaryColor);
+  const [lightColor, setLightColor] = React.useState(initialLightColor);
   const [fontFamily, setFontFamily] = React.useState<FontFamily>(initialBrand?.font_family ?? "Inter");
   const [savedValues, setSavedValues] = React.useState(() => ({
     businessName: initialBrand?.business_name ?? "",
@@ -65,8 +94,9 @@ export function BrandProfile({
     address: initialBrand?.address ?? "",
     website: initialBrand?.website ?? "",
     logoAssetId: initialBrand?.logo_asset_id ?? null,
-    primaryColor: initialBrand?.primary_color ?? "",
-    secondaryColor: initialBrand?.secondary_color ?? "",
+    primaryColor: initialPrimaryColor,
+    secondaryColor: initialSecondaryColor,
+    lightColor: initialLightColor,
     fontFamily: initialBrand?.font_family ?? "Inter",
   }));
   const [working, setWorking] = React.useState(false);
@@ -84,6 +114,7 @@ export function BrandProfile({
       logoAssetId,
       primaryColor,
       secondaryColor,
+      lightColor,
       fontFamily,
     }),
     [
@@ -91,6 +122,7 @@ export function BrandProfile({
       businessName,
       fontFamily,
       instagramHandle,
+      lightColor,
       logoAssetId,
       phone,
       primaryColor,
@@ -130,12 +162,8 @@ export function BrandProfile({
     setMessage("All changes saved");
   }
 
-  const previewPrimary = colorValue(primaryColor, "var(--color-primary-800)");
-  const previewSecondary = colorValue(secondaryColor, "var(--color-primary-500)");
-  const previewLight = colorValue(secondaryColor, "var(--color-primary-300)");
-
   return (
-    <form onSubmit={save} className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 pb-16 pt-8 md:px-8 md:pt-10 lg:px-10 lg:pt-12">
+    <form onSubmit={save} className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-5 pb-16 pt-8 md:px-8 lg:px-10">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
         <div className="flex flex-col gap-2">
           <h1 className="text-h1 text-foreground">Brand Kit</h1>
@@ -151,7 +179,7 @@ export function BrandProfile({
             {!isDirty && <CheckCircle2 className="size-5" strokeWidth={2} />}
             {working ? "Saving changes…" : isDirty ? "Unsaved changes" : message ?? "All changes saved"}
           </span>
-          <Button type="submit" variant="brand" size="lg" className="px-7" disabled={working || !isDirty}>
+          <Button type="submit" variant="brand" size="lg" className="px-7" disabled={working}>
             {working && <Loader2 className="animate-spin" />}
             {working ? "Saving…" : "Save brand kit"}
           </Button>
@@ -169,27 +197,14 @@ export function BrandProfile({
 
       <div className="flex flex-col items-stretch gap-6 xl:flex-row xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-5 md:p-6">
+          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-4 md:p-5">
             <div>
               <h2 className="text-h3 text-foreground">Brand identity</h2>
-              <p className="mt-1 text-small text-muted-foreground">
-                Keep your core identity ready for every new design.
-              </p>
             </div>
 
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-              <div className="w-full shrink-0 lg:w-[190px]">
-                <BrandLogoUpload
-                  assetId={logoAssetId}
-                  previewUrl={logoUrl}
-                  onChange={(id, url) => {
-                    setLogoAssetId(id);
-                    setLogoUrl(url);
-                  }}
-                />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex flex-col gap-5">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex min-w-0 flex-col gap-2">
                   <Label htmlFor="brand-name">Business Name</Label>
                   <Input
                     id="brand-name"
@@ -200,7 +215,7 @@ export function BrandProfile({
                     required
                   />
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="flex min-w-0 flex-col gap-2">
                   <Label htmlFor="brand-tagline">
                     Tagline <span className="font-normal text-muted-foreground">(optional)</span>
                   </Label>
@@ -215,16 +230,27 @@ export function BrandProfile({
               </div>
             </div>
 
-            <p className="-mt-2 text-caption text-muted-foreground">
-              Use a PNG, JPG, SVG, or WebP logo with a transparent background, minimum 400 × 400 px.
-            </p>
+            <div className="flex items-center gap-4">
+              <div className="w-[190px] shrink-0">
+                <BrandLogoUpload
+                  assetId={logoAssetId}
+                  previewUrl={logoUrl}
+                  onChange={(id, url) => {
+                    setLogoAssetId(id);
+                    setLogoUrl(url);
+                  }}
+                />
+              </div>
+              <p className="min-w-0 flex-1 text-caption text-muted-foreground">
+                Use a PNG, JPG, SVG, or WebP logo with a transparent background, minimum 400 × 400 px.
+              </p>
+            </div>
           </section>
 
-          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-5 md:p-6">
+          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-h3 text-foreground">Brand colors</h2>
-                <p className="mt-1 text-small text-muted-foreground">Use your saved colors consistently across every flyer.</p>
               </div>
               <span className="inline-flex items-center gap-2 text-callout text-foreground">
                 <Palette className="size-5 text-muted-foreground" strokeWidth={1.75} />
@@ -234,32 +260,66 @@ export function BrandProfile({
 
             <div className="flex flex-col gap-3 md:flex-row">
               {[
-                { id: "primary-color", label: "Primary", value: primaryColor, setValue: setPrimaryColor, fallback: "var(--color-primary-800)" },
-                { id: "secondary-color", label: "Secondary", value: secondaryColor, setValue: setSecondaryColor, fallback: "var(--color-primary-500)" },
-                { id: "light-color", label: "Light shade", value: secondaryColor, setValue: setSecondaryColor, fallback: "var(--color-primary-300)" },
+                {
+                  id: "primary-color",
+                  label: "Primary",
+                  value: primaryColor,
+                  setValue: setPrimaryColor,
+                  fallback: "var(--color-primary-800)",
+                  pickerFallback: DEFAULT_PRIMARY_HEX,
+                },
+                {
+                  id: "secondary-color",
+                  label: "Secondary",
+                  value: secondaryColor,
+                  setValue: setSecondaryColor,
+                  fallback: "var(--color-primary-500)",
+                  pickerFallback: DEFAULT_SECONDARY_HEX,
+                },
+                {
+                  id: "light-color",
+                  label: "Light shade",
+                  value: lightColor,
+                  setValue: setLightColor,
+                  fallback: "var(--color-primary-300)",
+                  pickerFallback: DEFAULT_LIGHT_HEX,
+                },
               ].map((color) => (
-                <label key={color.id} htmlFor={color.id} className="flex min-w-0 flex-1 cursor-text items-center gap-3 rounded-[20px] border border-border bg-background p-3 transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-primary-200">
-                  <span className="size-16 shrink-0 rounded-[14px] border border-black/5" style={{ backgroundColor: colorValue(color.value, color.fallback) }} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <div
+                  key={color.id}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-[20px] border border-border bg-background p-3 transition-colors focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/15"
+                >
+                  <label
+                    className="relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-[14px] border border-black/5"
+                    style={{ backgroundColor: colorValue(color.value, color.fallback) }}
+                    aria-label={`Pick ${color.label.toLowerCase()} color`}
+                  >
+                    <input
+                      type="color"
+                      value={colorValue(color.value, color.pickerFallback)}
+                      onChange={(event) => color.setValue(event.target.value.toUpperCase())}
+                      className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    />
+                  </label>
+                  <label htmlFor={color.id} className="flex min-w-0 flex-1 cursor-text flex-col gap-1">
                     <span className="text-callout text-muted-foreground">{color.label}</span>
                     <input
                       id={color.id}
                       value={color.value}
-                      onChange={(event) => color.setValue(event.target.value)}
-                      placeholder="Six-digit hex value"
+                      onChange={(event) => color.setValue(event.target.value.toUpperCase())}
+                      placeholder={color.pickerFallback}
                       maxLength={7}
-                      className="min-w-0 bg-transparent text-[18px] font-medium text-foreground outline-none placeholder:text-muted-foreground/60"
+                      className="tabular min-w-0 bg-transparent text-[18px] font-medium uppercase text-foreground outline-none placeholder:text-muted-foreground/60"
                     />
-                  </span>
-                </label>
+                  </label>
+                </div>
               ))}
             </div>
           </section>
 
-          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-5 md:p-6">
+          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-4 md:p-5">
             <div>
               <h2 className="text-h3 text-foreground">Typography style</h2>
-              <p className="mt-1 text-small text-muted-foreground">Choose the type personality AI should use in your designs.</p>
             </div>
             <div className="flex flex-col gap-3 md:flex-row">
               {FONT_OPTIONS.map((option) => {
@@ -288,7 +348,7 @@ export function BrandProfile({
             </div>
           </section>
 
-          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-5 md:p-6">
+          <section className="flex flex-col gap-5 rounded-[20px] border border-border bg-background p-4 md:p-5">
             <div>
               <h2 className="text-h3 text-foreground">Default contact details</h2>
               <p className="mt-1 text-small text-muted-foreground">
@@ -318,7 +378,7 @@ export function BrandProfile({
           </section>
         </div>
 
-        <aside className="flex w-full shrink-0 flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-1 xl:sticky xl:top-24 xl:w-[420px]">
+        <aside className="flex w-full shrink-0 flex-col gap-4 rounded-[24px] bg-surface p-4 shadow-1 xl:sticky xl:top-24 xl:w-[464px]">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-h3 text-foreground">Live Brand Preview</h2>
             <span className="inline-flex items-center gap-2 text-callout text-muted-foreground">
@@ -345,12 +405,6 @@ export function BrandProfile({
             <span className="shrink-0 border-l border-border pl-3 text-caption text-muted-foreground">1080 × 1350 px</span>
           </div>
 
-          <div className="flex items-center gap-2 text-caption text-muted-foreground">
-            <span className="size-3 rounded-full" style={{ backgroundColor: previewPrimary }} />
-            <span className="size-3 rounded-full" style={{ backgroundColor: previewSecondary }} />
-            <span className="size-3 rounded-full" style={{ backgroundColor: previewLight }} />
-            <span className="ml-1">{businessName.trim() || "Your brand"} styling applied</span>
-          </div>
         </aside>
       </div>
     </form>
