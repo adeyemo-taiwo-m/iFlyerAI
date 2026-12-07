@@ -54,49 +54,13 @@ const INSPIRATION_CARDS: InspirationCard[] = [
   },
 ];
 
-const INITIAL_DESCRIPTION =
-  "30% off weekend skincare sale at Glow Studio, Friday to Sunday. Highlight free delivery on orders over ₦20,000. Give it a warm, sunlit editorial feel with soft cream tones and make the serum bottle the bold centerpiece.";
-
-const INITIAL_PHOTOS: PhotoAttachment[] = [
-  {
-    id: "perfume-bottle",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Perfume bottle product photo",
-    objectPosition: "45% 66%",
-  },
-  {
-    id: "perfume-collection",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Perfume collection product photo",
-    objectPosition: "64% 69%",
-  },
-  {
-    id: "accessories",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Accessories product photo",
-    objectPosition: "48% 78%",
-  },
-  {
-    id: "watch-and-fragrance",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Watch and fragrance product photo",
-    objectPosition: "66% 78%",
-  },
-  {
-    id: "sunglasses",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Sunglasses product photo",
-    objectPosition: "39% 78%",
-  },
-];
-
 export function CreateFlyerPage() {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState(INSPIRATION_CARDS[0]!.templateId);
-  const [description, setDescription] = React.useState(INITIAL_DESCRIPTION);
+  const [description, setDescription] = React.useState("");
   const [applyBrandKit, setApplyBrandKit] = React.useState(true);
-  const [photos, setPhotos] = React.useState<PhotoAttachment[]>(INITIAL_PHOTOS);
+  const [photos, setPhotos] = React.useState<PhotoAttachment[]>([]);
   const [photoName, setPhotoName] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [creationLoadingOpen, setCreationLoadingOpen] = React.useState(false);
@@ -183,7 +147,7 @@ export function CreateFlyerPage() {
             1. Pick a design for inspiration
           </h2>
 
-          <div className="mt-0 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4">
+          <div className="mt-2 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4">
             {INSPIRATION_CARDS.map((card) => {
               const selected = selectedTemplateId === card.templateId;
 
@@ -241,7 +205,7 @@ export function CreateFlyerPage() {
           <h2 id="description-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             2. Describe your flyer
           </h2>
-          <div className="mt-0 overflow-hidden rounded-[18px] border border-border-strong bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--input-border-active)] focus-within:ring-2 focus-within:ring-[var(--color-primary-200)]">
+          <div className="mt-2 overflow-hidden rounded-[18px] border border-border-strong bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--input-border-active)] focus-within:ring-2 focus-within:ring-[var(--color-primary-200)]">
             <Textarea
               id="flyer-description"
               value={description}
@@ -294,7 +258,7 @@ export function CreateFlyerPage() {
           <h2 id="brand-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             3. Brand details
           </h2>
-          <div className="mt-0 flex items-center justify-between gap-5 rounded-[18px] border border-primary-200 bg-info-tint px-5 py-3 md:px-6">
+          <div className="mt-2 flex items-center justify-between gap-5 rounded-[18px] border border-primary-200 bg-info-tint px-5 py-3 md:px-6">
             <div className="flex min-w-0 items-center gap-4">
               <Palette className="size-10 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
               <div className="min-w-0">
