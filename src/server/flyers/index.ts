@@ -69,6 +69,12 @@ const createDraftSchema = z.object({
   format: FormatSchema.optional(),
   themeId: z.string().min(1).max(120).optional(),
   applyBrandKit: z.boolean().optional().default(true),
+  description: z.string().trim().max(500).optional(),
+  title: z.string().trim().max(120).optional(),
+});
+
+const renameFlyerSchema = z.object({
+  title: z.string().trim().min(1, "Enter a flyer name.").max(120, "Keep the flyer name within 120 characters."),
 });
 
 function ensureNonBrowser(): void {
@@ -184,9 +190,17 @@ export async function createDraftFromTemplate(
   const brandRes = repo.getBrandProfile(userId);
 
   const useBrandKit = parsed.data.applyBrandKit;
+  const trimmedDescription = parsed.data.description?.trim() || "";
+  const derivedHeadline = trimmedDescription
+    ? trimmedDescription.split(/[.!?\n]/)[0]!.trim().slice(0, 120) || template.meta.title
+    : "5kVA Inverter + Tubeless Battery Bundle";
+  const derivedTitle =
+    parsed.data.title?.trim() ||
+    (trimmedDescription ? derivedHeadline : template.meta.title);
+
   const initialContent: FlyerContent = {
-    headline: "5kVA Inverter + Tubeless Battery Bundle",
-    body: "Reliable backup power for home and office. Installation included.",
+    headline: derivedHeadline,
+    body: trimmedDescription || "Reliable backup power for home and office. Installation included.",
     price: 85_000_000, // ₦850,000 in kobo
     currency: "NGN",
     phone: useBrandKit && brandRes.ok ? brandRes.value.phone_e164 : "+2348031234567",
@@ -203,7 +217,7 @@ export async function createDraftFromTemplate(
 
   const result = repo.insertFlyer({
     user_id: userId,
-    title: template.meta.title,
+    title: derivedTitle.slice(0, 120),
     template_id: template.meta.id,
     template_version: template.meta.version,
     format: chosenFormat,
@@ -313,10 +327,42 @@ export async function saveDraft(
   }
 
   return repo.updateFlyer(flyerId, {
-    title: parsed.data.headline.slice(0, 120),
+    title: existingRes.value.title || parsed.data.headline.slice(0, 120),
     format: parsed.data.format,
     theme_id: parsed.data.themeId,
     content: parsed.data,
+  });
+}
+
+/**
+ * Renames a flyer's display title while enforcing user ownership.
+ */
+export async function renameFlyer(
+  flyerId: string,
+  rawTitle: string,
+  options: FlyersServiceOptions = {},
+): Promise<Result<FlyerRow, AppError>> {
+  ensureNonBrowser();
+  const authRes = await requireUser({
+    sessionUser: options.sessionUser,
+    state: options.state,
+  });
+  if (!authRes.ok) return authRes;
+
+  const parsed = renameFlyerSchema.safeParse({ title: rawTitle });
+  if (!parsed.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message ?? "Enter a valid flyer name.",
+      ),
+    );
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
+  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  return repo.updateFlyer(flyerId, {
+    title: parsed.data.title,
   });
 }
 

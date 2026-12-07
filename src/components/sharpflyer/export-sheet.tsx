@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { exportFlyerAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -34,6 +34,10 @@ export function ExportSheet({
   disabled,
   onBalanceChange,
   onOpenCredits,
+  triggerLabel = "Export flyer",
+  triggerIcon,
+  triggerClassName = "w-full",
+  triggerSize = "lg",
 }: {
   flyerId: string;
   format: FlyerFormat;
@@ -42,6 +46,10 @@ export function ExportSheet({
   disabled?: boolean;
   onBalanceChange: (balance: number) => void;
   onOpenCredits: () => void;
+  triggerLabel?: string;
+  triggerIcon?: React.ReactNode;
+  triggerClassName?: string;
+  triggerSize?: ButtonProps["size"];
 }) {
   const [open, setOpen] = React.useState(false);
   const [fileType, setFileType] = React.useState<"png" | "jpg">("png");
@@ -122,8 +130,9 @@ export function ExportSheet({
 
   return (
     <>
-      <Button type="button" variant="brand" size="lg" className="w-full" disabled={disabled} onClick={handleOpenExport}>
-        Export flyer
+      <Button type="button" variant="brand" size={triggerSize} className={triggerClassName} disabled={disabled} onClick={handleOpenExport}>
+        {triggerIcon}
+        {triggerLabel}
       </Button>
 
       <Sheet open={open} onOpenChange={handleOpenChange}>

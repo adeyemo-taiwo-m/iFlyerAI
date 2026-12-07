@@ -143,6 +143,7 @@ export function CreateFlyerPage() {
         createDesignAction({
           templateId: selectedTemplateId,
           applyBrandKit,
+          description,
         }),
         new Promise((resolve) => window.setTimeout(resolve, 1_100)),
       ]);

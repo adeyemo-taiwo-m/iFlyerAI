@@ -24,6 +24,7 @@ import {
   duplicateFlyer,
   exportFlyer,
   listUserFlyers,
+  renameFlyer,
   requestPreviewRender,
   saveDraft,
   type ExportFlyerResult,
@@ -114,6 +115,8 @@ export async function useDesignAction(input: {
   format?: "status" | "ig_post" | "story" | "fb_post" | "a4";
   themeId?: string;
   applyBrandKit?: boolean;
+  description?: string;
+  title?: string;
 }): Promise<Result<{ draftId: string }, AppError>> {
   const draftRes = await createDraftFromTemplate(input);
   if (!draftRes.ok) return draftRes;
@@ -128,6 +131,16 @@ export async function saveDraftAction(
   content: unknown,
 ): Promise<Result<FlyerRow, AppError>> {
   return saveDraft(flyerId, content);
+}
+
+/**
+ * Renames a flyer's display title.
+ */
+export async function renameFlyerAction(
+  flyerId: string,
+  title: string,
+): Promise<Result<FlyerRow, AppError>> {
+  return renameFlyer(flyerId, title);
 }
 
 /**

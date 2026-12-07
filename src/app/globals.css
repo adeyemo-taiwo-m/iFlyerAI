@@ -420,7 +420,12 @@
   --surface-2: var(--color-neutral-200);
   --surface-raised: var(--color-white);
   --surface-sunken: var(--color-neutral-50);
+  --result-canvas: #f7f8fa;
   --sidebar-rail: #f5f7fa;
+  --brand-swatch-1: #1f0a3c;
+  --brand-swatch-2: #5b1d82;
+  --brand-swatch-3: #9333ea;
+  --brand-swatch-4: #c484fc;
   --nav-active: var(--color-primary-100);
   --home-hero-gradient: linear-gradient(
     180deg,
@@ -520,7 +525,12 @@
   --surface-2: #2c2c2e;
   --surface-raised: #1c1c1e;
   --surface-sunken: #101012;
+  --result-canvas: #0e0e10;
   --sidebar-rail: #141416;
+  --brand-swatch-1: #2e1065;
+  --brand-swatch-2: #7e22ce;
+  --brand-swatch-3: #a855f7;
+  --brand-swatch-4: #d8b4fe;
   --nav-active: #0a2036;
   --home-hero-gradient: linear-gradient(
     180deg,
@@ -605,6 +615,7 @@
   --color-surface-2: var(--surface-2);
   --color-surface-raised: var(--surface-raised);
   --color-surface-sunken: var(--surface-sunken);
+  --color-result-canvas: var(--result-canvas);
   --color-sidebar-rail: var(--sidebar-rail);
   --color-nav-active: var(--nav-active);
   --color-brand: var(--brand);

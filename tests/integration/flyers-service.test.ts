@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createDraftFromTemplate,
   exportFlyer,
+  renameFlyer,
   requestPreviewRender,
 } from "@/server/flyers";
 import { createAppError } from "@/lib/errors";
@@ -136,5 +137,30 @@ describe("Phase 4 flyer vertical slice", () => {
       expect(result.error.issues?.[0]?.code).toBe("CRITICAL_TEXT_MISMATCH");
     }
     expect(await getBalance(USER.id, { state })).toEqual({ ok: true, value: 3 });
+  });
+
+  it("populates promotion text from description and supports renaming a flyer", async () => {
+    const created = await createDraftFromTemplate(
+      {
+        templateId: "uploaded-brand-showcase",
+        description: "30% off weekend skincare sale at Glow Studio. Free delivery on orders over ₦20,000.",
+      },
+      { sessionUser: USER, state, storageState },
+    );
+
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.content.body).toContain("30% off weekend skincare sale");
+    expect(created.value.title).toBe("30% off weekend skincare sale at Glow Studio");
+
+    const renamed = await renameFlyer(created.value.id, "Weekend Skincare Flash Sales Flyer", {
+      sessionUser: USER,
+      state,
+      storageState,
+    });
+    expect(renamed.ok).toBe(true);
+    if (renamed.ok) {
+      expect(renamed.value.title).toBe("Weekend Skincare Flash Sales Flyer");
+    }
   });
 });

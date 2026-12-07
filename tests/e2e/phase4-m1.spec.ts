@@ -17,17 +17,16 @@ test("sign in, choose a template, generate a preview, refresh, and export", asyn
   await page.getByRole("button", { name: "Use this design" }).click();
 
   await expect(page).toHaveURL(/\/app\/create\/[a-f0-9-]+$/, { timeout: 30_000 });
-  await page.getByLabel("Headline").fill("Weekend solar sale");
-  await page.getByLabel("Business name").fill("Sun Co");
-  await page.getByRole("button", { name: "Generate flyer" }).click();
+  await page.getByLabel("Promotion text").fill("Weekend solar sale — 30% off all inverter bundles.");
+  await page.getByRole("button", { name: "Update flyer" }).click();
 
-  await expect(page.getByText("Preview ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /V2/ })).toBeVisible({ timeout: 30_000 });
   await page.reload();
-  await expect(page.getByLabel("Headline")).toHaveValue("Weekend solar sale");
+  await expect(page.getByLabel("Promotion text")).toHaveValue("Weekend solar sale — 30% off all inverter bundles.");
 
-  await expect(page.getByRole("button", { name: "Export flyer" }).first()).toBeEnabled();
-  await page.getByRole("button", { name: "Export flyer" }).first().click();
+  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.getByText("Balance after export")).toBeVisible();
-  await page.getByRole("button", { name: "Export flyer" }).last().click();
+  await page.getByRole("button", { name: "Export flyer" }).click();
   await expect(page.getByRole("heading", { name: "Flyer exported" })).toBeVisible({ timeout: 30_000 });
 });
