@@ -62,6 +62,7 @@ export type ExportFlyerResult = {
 
 export type FlyerListItem = FlyerRow & {
   previewUrl: string | null;
+  downloadUrl: string | null;
 };
 
 const createDraftSchema = z.object({
@@ -729,11 +730,20 @@ export async function listUserFlyers(
   const items: FlyerListItem[] = [];
   for (const flyer of flyersRes.value) {
     let previewUrl: string | null = null;
+    let downloadUrl: string | null = null;
     if (flyer.preview_asset_id) {
       const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, { dbState: state });
       if (signed.ok) previewUrl = signed.value.url;
     }
-    items.push({ ...flyer, previewUrl });
+    const versionsRes = repo.listFlyerVersions(flyer.id);
+    if (versionsRes.ok) {
+      const latestExport = [...versionsRes.value].reverse().find((version) => version.export_asset_id);
+      if (latestExport?.export_asset_id) {
+        const signed = createSignedDownloadUrl(userId, latestExport.export_asset_id, { dbState: state });
+        if (signed.ok) downloadUrl = signed.value.url;
+      }
+    }
+    items.push({ ...flyer, previewUrl, downloadUrl });
   }
   return ok(items);
 }
