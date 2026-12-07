@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { getUploadedFlyerAsset } from "@/lib/uploaded-flyer-catalog";
 import { FORMAT_SIZES, type FlyerFormat } from "@/schemas/format";
 import type { Template } from "@/schemas/template";
@@ -29,12 +30,28 @@ export function TemplateDetail({ template }: { template: Template }) {
   const [themeId, setThemeId] = React.useState(template.palettes[0]?.id ?? "");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [creationLoadingOpen, setCreationLoadingOpen] = React.useState(false);
+  const creationRequestRef = React.useRef(0);
+
+  const cancelCreation = React.useCallback(() => {
+    creationRequestRef.current += 1;
+    setCreationLoadingOpen(false);
+    setSubmitting(false);
+  }, []);
 
   async function handleUseDesign() {
     setError(null);
+    const requestId = ++creationRequestRef.current;
     setSubmitting(true);
+    setCreationLoadingOpen(true);
     try {
-      const result = await createDesignAction({ templateId: template.meta.id, format, themeId });
+      const [result] = await Promise.all([
+        createDesignAction({ templateId: template.meta.id, format, themeId }),
+        new Promise((resolve) => window.setTimeout(resolve, 1_100)),
+      ]);
+
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
       if (!result.ok) {
         setError(result.error.message);
         setSubmitting(false);
@@ -42,6 +59,8 @@ export function TemplateDetail({ template }: { template: Template }) {
       }
       router.push(`/app/create/${result.value.draftId}`);
     } catch {
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
       setError("We could not start this flyer. Try again.");
       setSubmitting(false);
     }
@@ -160,6 +179,12 @@ export function TemplateDetail({ template }: { template: Template }) {
           </p>
         </aside>
       </div>
+
+      <FlyerCreationLoading
+        open={creationLoadingOpen}
+        onCancel={cancelCreation}
+        format={format}
+      />
     </div>
   );
 }

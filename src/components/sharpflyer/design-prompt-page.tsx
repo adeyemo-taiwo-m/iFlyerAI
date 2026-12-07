@@ -8,6 +8,7 @@ import { designFromPromptAction, reviseDesignAction } from "@/app/actions/ai";
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignFromPromptResult } from "@/server/ai";
@@ -22,6 +23,14 @@ export function DesignPromptPage() {
   const [result, setResult] = React.useState<DesignFromPromptResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [creationLoadingOpen, setCreationLoadingOpen] = React.useState(false);
+  const creationRequestRef = React.useRef(0);
+
+  const cancelCreation = React.useCallback(() => {
+    creationRequestRef.current += 1;
+    setCreationLoadingOpen(false);
+    setBusy(false);
+  }, []);
 
   async function handleDesign(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,12 +57,28 @@ export function DesignPromptPage() {
 
   async function handleUseDesign() {
     if (!result) return;
+    const requestId = ++creationRequestRef.current;
     setBusy(true);
     setError(null);
-    const response = await createDesignAction({ templateId: result.templateId, themeId: result.themeId, format: "ig_post" });
-    if (response.ok) router.push(`/app/create/${response.value.draftId}`);
-    else {
-      setError(response.error.message);
+    setCreationLoadingOpen(true);
+
+    try {
+      const [response] = await Promise.all([
+        createDesignAction({ templateId: result.templateId, themeId: result.themeId, format: "ig_post" }),
+        new Promise((resolve) => window.setTimeout(resolve, 1_100)),
+      ]);
+
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
+      if (response.ok) router.push(`/app/create/${response.value.draftId}`);
+      else {
+        setError(response.error.message);
+        setBusy(false);
+      }
+    } catch {
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
+      setError("We could not start this flyer. Try again.");
       setBusy(false);
     }
   }
@@ -145,6 +170,12 @@ export function DesignPromptPage() {
           </div>
         </section>
       )}
+
+      <FlyerCreationLoading
+        open={creationLoadingOpen}
+        onCancel={cancelCreation}
+        format="ig_post"
+      />
     </div>
   );
 }
