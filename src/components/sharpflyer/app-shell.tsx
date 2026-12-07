@@ -31,6 +31,8 @@ type AppShellContextValue = {
   setCreditBalance: React.Dispatch<React.SetStateAction<number>>;
   autoSaveStatus: AutoSaveStatus;
   setAutoSaveStatus: React.Dispatch<React.SetStateAction<AutoSaveStatus>>;
+  creditSheetOpen: boolean;
+  setCreditSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
   openCreditSheet: () => void;
 };
 
@@ -55,10 +57,10 @@ const MOBILE_TABS = [
 const DESKTOP_NAV = [
   { href: "/app", label: "Home", icon: Home, matchExact: true },
   { href: "/app/templates", label: "Templates", icon: LayoutTemplate, matchExact: false },
-  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
   { href: "/app/create", label: "Create", icon: Sparkles, matchExact: false },
   { href: "/app/flyers", label: "My flyers", icon: Images, matchExact: false },
   { href: "/app/brand", label: "Brand", icon: Palette, matchExact: false },
+  { href: "/app/billing", label: "Billing", icon: CreditCard, matchExact: false },
 ] as const;
 
 function resolvePageTitle(pathname: string): {
@@ -138,9 +140,17 @@ export function AppShell({
         setCreditBalance,
         autoSaveStatus,
         setAutoSaveStatus,
+        creditSheetOpen,
+        setCreditSheetOpen,
         openCreditSheet,
       }}
     >
+      {isEditor ? (
+        <div className="flex min-h-dvh w-full flex-col bg-result-canvas text-foreground">
+          <Toaster />
+          <main className="flex min-h-dvh flex-1 flex-col">{children}</main>
+        </div>
+      ) : (
       <div className="flex min-h-dvh w-full flex-col bg-background text-foreground lg:flex-row lg:bg-sidebar-rail">
         <Toaster />
 
@@ -261,7 +271,7 @@ export function AppShell({
         <div
           className={cn(
             "flex min-w-0 flex-1 flex-col lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60",
-            "bg-home-hero",
+            isHomeRoute ? "bg-home-hero" : "bg-background",
           )}
         >
           {/* Top App Bar (56px mobile / 64px desktop) */}
@@ -271,7 +281,7 @@ export function AppShell({
               "bg-transparent",
             )}
           >
-            <div className="relative flex h-14 w-full items-center justify-between gap-4 lg:h-16">
+            <div className="relative flex h-14 w-full items-center justify-between gap-4 lg:h-14">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-px origin-bottom bg-brand/[0.12] [transform:scaleY(0.6)]"
@@ -354,6 +364,7 @@ export function AppShell({
           </nav>
         </div>
       </div>
+      )}
     </AppShellContext.Provider>
   );
 }

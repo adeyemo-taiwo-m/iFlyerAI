@@ -14,9 +14,9 @@ import {
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { getUploadedFlyerTemplateEntry } from "@/lib/uploaded-flyer-catalog";
 import { cn } from "@/lib/utils";
 
 type InspirationCard = {
@@ -26,71 +26,163 @@ type InspirationCard = {
   templateId: string;
 };
 
-const INSPIRATION_TEMPLATE_IDS = [
-  "uploaded-quickbite",
-  "uploaded-solar-energy",
-  "uploaded-dinner-award",
-] as const;
+type PhotoAttachment = {
+  id: string;
+  src: string;
+  alt: string;
+  objectPosition?: string;
+};
 
-const INSPIRATION_CARDS: InspirationCard[] = INSPIRATION_TEMPLATE_IDS.flatMap((templateId) => {
-  const entry = getUploadedFlyerTemplateEntry(templateId);
-  return entry
-    ? [{ title: entry.title, image: entry.imageSrc, alt: entry.alt, templateId: entry.id }]
-    : [];
-});
+const INSPIRATION_CARDS: InspirationCard[] = [
+  {
+    title: "Perfume Flyer",
+    image: "/flyers-images/brand-flyer.png",
+    alt: "Perfume promotion flyer inspiration",
+    templateId: "uploaded-brand-showcase",
+  },
+  {
+    title: "Solar Flyer",
+    image: "/flyers-images/Solar Energy.png",
+    alt: "Solar promotion flyer inspiration",
+    templateId: "uploaded-solar-energy",
+  },
+  {
+    title: "Dinner Award Flyer",
+    image: "/flyers-images/Dinner and Award Night Main flyer.png",
+    alt: "Dinner and award event flyer inspiration",
+    templateId: "uploaded-dinner-award",
+  },
+];
+
+const INITIAL_DESCRIPTION =
+  "30% off weekend skincare sale at Glow Studio, Friday to Sunday. Highlight free delivery on orders over ₦20,000. Give it a warm, sunlit editorial feel with soft cream tones and make the serum bottle the bold centerpiece.";
+
+const INITIAL_PHOTOS: PhotoAttachment[] = [
+  {
+    id: "perfume-bottle",
+    src: "/flyers-images/brand-flyer.png",
+    alt: "Perfume bottle product photo",
+    objectPosition: "45% 66%",
+  },
+  {
+    id: "perfume-collection",
+    src: "/flyers-images/brand-flyer.png",
+    alt: "Perfume collection product photo",
+    objectPosition: "64% 69%",
+  },
+  {
+    id: "accessories",
+    src: "/flyers-images/brand-flyer.png",
+    alt: "Accessories product photo",
+    objectPosition: "48% 78%",
+  },
+  {
+    id: "watch-and-fragrance",
+    src: "/flyers-images/brand-flyer.png",
+    alt: "Watch and fragrance product photo",
+    objectPosition: "66% 78%",
+  },
+  {
+    id: "sunglasses",
+    src: "/flyers-images/brand-flyer.png",
+    alt: "Sunglasses product photo",
+    objectPosition: "39% 78%",
+  },
+];
 
 export function CreateFlyerPage() {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState(INSPIRATION_CARDS[0]!.templateId);
-  const [description, setDescription] = React.useState("");
+  const [description, setDescription] = React.useState(INITIAL_DESCRIPTION);
   const [applyBrandKit, setApplyBrandKit] = React.useState(true);
+  const [photos, setPhotos] = React.useState<PhotoAttachment[]>(INITIAL_PHOTOS);
   const [photoName, setPhotoName] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [creationLoadingOpen, setCreationLoadingOpen] = React.useState(false);
+  const creationRequestRef = React.useRef(0);
   const [error, setError] = React.useState<string | null>(null);
 
   function selectCard(card: InspirationCard) {
     setSelectedTemplateId(card.templateId);
   }
 
+  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setPhotos((current) => [
+      ...current,
+      {
+        id: `uploaded-${file.name}-${file.lastModified}`,
+        src: URL.createObjectURL(file),
+        alt: file.name,
+      },
+    ]);
+    setPhotoName(file.name);
+    event.target.value = "";
+  }
+
+  const cancelCreation = React.useCallback(() => {
+    creationRequestRef.current += 1;
+    setCreationLoadingOpen(false);
+    setSubmitting(false);
+  }, []);
+
   async function handleGenerate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!description.trim()) return;
 
+    const requestId = ++creationRequestRef.current;
     setSubmitting(true);
     setError(null);
-    const result = await createDesignAction({
-      templateId: selectedTemplateId,
-      applyBrandKit,
-    });
-    if (!result.ok) {
-      setError(result.error.message);
-      setSubmitting(false);
-      return;
-    }
+    setCreationLoadingOpen(true);
 
-    router.push(`/app/create/${result.value.draftId}`);
+    try {
+      const [result] = await Promise.all([
+        createDesignAction({
+          templateId: selectedTemplateId,
+          applyBrandKit,
+        }),
+        new Promise((resolve) => window.setTimeout(resolve, 1_100)),
+      ]);
+
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
+      if (!result.ok) {
+        setError(result.error.message);
+        setSubmitting(false);
+        return;
+      }
+
+      router.push(`/app/create/${result.value.draftId}`);
+    } catch {
+      if (requestId !== creationRequestRef.current) return;
+      setCreationLoadingOpen(false);
+      setError("We could not start this flyer. Try again.");
+      setSubmitting(false);
+    }
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col px-5 pb-16 pt-7 md:px-8 md:pt-10 lg:px-10 lg:pt-12">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col px-5 pb-16 pt-6 md:px-0 md:pt-6">
       <div className="flex flex-col items-center text-center">
         <Sparkles className="size-12 text-brand" strokeWidth={1.5} aria-hidden="true" />
         <h1 className="mt-6 text-[42px] font-normal leading-[1.12] tracking-[-0.035em] text-foreground md:text-[52px]">
           Create a flyer <span className="text-brand">with AI</span>
         </h1>
-        <p className="mt-4 max-w-[760px] text-[18px] leading-[1.45] text-muted-foreground md:text-[20px]">
+        <p className="mt-2 w-[840px] max-w-[calc(100vw-40px)] text-[18px] leading-[1.45] text-muted-foreground md:text-[20px]">
           Pick a template, add your promotion details, and let AI customize it with your brand.
         </p>
       </div>
 
-      <form className="mt-12 flex flex-col" onSubmit={handleGenerate}>
+      <form className="mt-4 flex flex-col" onSubmit={handleGenerate}>
         <section aria-labelledby="inspiration-heading">
           <h2 id="inspiration-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             1. Pick a design for inspiration
           </h2>
 
-          <div className="mt-4 flex gap-3 overflow-x-auto pb-2 md:gap-4 lg:overflow-visible">
+          <div className="mt-0 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4">
             {INSPIRATION_CARDS.map((card) => {
               const selected = selectedTemplateId === card.templateId;
 
@@ -100,19 +192,22 @@ export function CreateFlyerPage() {
                   type="button"
                   aria-pressed={selected}
                   onClick={() => selectCard(card)}
-                  className="group flex w-[170px] shrink-0 flex-col gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex-1"
+                  className={cn(
+                    "group flex shrink-0 flex-col gap-2 text-left outline-none transition-[background-color,border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring",
+                    selected
+                      ? "w-[196px] rounded-[16px] border-2 border-brand bg-info-tint p-2"
+                      : "w-[176px] rounded-[12px] border-2 border-transparent p-0",
+                  )}
                 >
-                  <span
-                    className={cn(
-                      "relative block aspect-[4/5] overflow-hidden rounded-[12px] bg-surface transition-shadow duration-150 group-hover:shadow-2",
-                      selected && "ring-[3px] ring-brand ring-offset-2 ring-offset-background",
-                    )}
-                  >
+                  <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-[12px] bg-surface transition-shadow duration-150 group-hover:shadow-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={card.image}
                       alt={card.alt}
-                      className="h-full w-full object-cover"
+                      className={cn(
+                        "h-full w-full object-cover",
+                        card.templateId === "uploaded-brand-showcase" && "hue-rotate-[100deg] saturate-75",
+                      )}
                     />
                     {selected && (
                       <span className="absolute right-2.5 top-2.5 flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground">
@@ -120,7 +215,7 @@ export function CreateFlyerPage() {
                       </span>
                     )}
                   </span>
-                  <span className="flex items-center justify-between gap-2 px-1">
+                  <span className="flex items-center justify-between gap-2 px-1 pb-1">
                     <span className="truncate text-[15px] font-medium text-foreground">{card.title}</span>
                     <MoreHorizontal className="size-4 shrink-0 text-foreground" aria-hidden="true" />
                   </span>
@@ -131,31 +226,44 @@ export function CreateFlyerPage() {
             <button
               type="button"
               onClick={() => router.push("/app/templates")}
-              className="flex h-[224px] w-[170px] shrink-0 flex-col items-center justify-center gap-5 rounded-[12px] border border-dashed border-border-strong bg-info-tint px-4 text-center outline-none transition-colors hover:bg-nav-active focus-visible:ring-2 focus-visible:ring-ring lg:h-auto lg:min-h-[224px] lg:flex-1"
+              className="flex h-[262px] w-[132px] shrink-0 flex-col items-center justify-center gap-5 rounded-[12px] border border-dashed border-border-strong bg-info-tint px-0 text-center outline-none transition-colors hover:bg-nav-active focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex size-10 items-center justify-center rounded-full text-foreground">
                 <Plus className="size-8" strokeWidth={1.5} />
               </span>
-              <span className="text-[16px] text-foreground">More templates</span>
+              <span className="whitespace-nowrap text-[16px] text-foreground">More templates</span>
             </button>
           </div>
         </section>
 
-        <section className="mt-9" aria-labelledby="description-heading">
+        <section className="mt-2" aria-labelledby="description-heading">
           <h2 id="description-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             2. Describe your flyer
           </h2>
-          <div className="mt-4 overflow-hidden rounded-[18px] border border-border-strong bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--input-border-active)] focus-within:ring-2 focus-within:ring-[var(--color-primary-200)]">
+          <div className="mt-0 overflow-hidden rounded-[18px] border border-border-strong bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--input-border-active)] focus-within:ring-2 focus-within:ring-[var(--color-primary-200)]">
             <Textarea
               id="flyer-description"
               value={description}
               onChange={(event) => setDescription(event.target.value.slice(0, 500))}
               maxLength={500}
-              rows={6}
+              rows={4}
               aria-label="Describe your flyer"
               placeholder="e.g., 30% off weekend skincare sale at Glow Studio, Friday to Sunday. Highlight free delivery on orders over ₦20,000."
-              className="min-h-[168px] resize-none rounded-none border-0 bg-transparent px-4 py-4 text-[16px] leading-[1.45] placeholder:text-[16px] focus-visible:border-0 focus-visible:ring-0 md:px-5 md:py-5"
+              className="min-h-[112px] resize-none rounded-none border-0 bg-transparent px-4 py-4 text-[16px] leading-[1.45] placeholder:text-[16px] focus-visible:border-0 focus-visible:ring-0 md:px-5 md:py-5"
             />
+            <div className="mx-4 mb-1 flex gap-2 overflow-hidden md:mx-5">
+              {photos.map((photo) => (
+                <span key={photo.id} className="relative size-[60px] shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photo.src}
+                    alt={photo.alt}
+                    className="h-full w-full scale-[2.5] object-cover"
+                    style={{ objectPosition: photo.objectPosition }}
+                  />
+                </span>
+              ))}
+            </div>
             <div className="mx-4 flex items-center justify-between border-t border-border py-3 md:mx-5">
               <div>
                 <input
@@ -163,7 +271,7 @@ export function CreateFlyerPage() {
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   className="sr-only"
-                  onChange={(event) => setPhotoName(event.target.files?.[0]?.name ?? null)}
+                  onChange={handlePhotoChange}
                 />
                 <Button
                   type="button"
@@ -173,20 +281,19 @@ export function CreateFlyerPage() {
                   className="rounded-[10px] px-4"
                 >
                   <ImagePlus className="size-5" />
-                  {photoName ? "Photo added" : "Add photo"}
+                  {photoName ? "Add another photo" : "Add photo"}
                 </Button>
-                {photoName && <span className="ml-3 text-caption text-muted-foreground">{photoName}</span>}
               </div>
               <span className="tabular text-[14px] text-muted-foreground">{description.length} / 500</span>
             </div>
           </div>
         </section>
 
-        <section className="mt-9" aria-labelledby="brand-heading">
+        <section className="mt-5" aria-labelledby="brand-heading">
           <h2 id="brand-heading" className="text-[18px] font-semibold text-foreground md:text-[20px]">
             3. Brand details
           </h2>
-          <div className="mt-4 flex items-center justify-between gap-5 rounded-[18px] border border-primary-200 bg-info-tint px-5 py-5 md:px-6">
+          <div className="mt-0 flex items-center justify-between gap-5 rounded-[18px] border border-primary-200 bg-info-tint px-5 py-3 md:px-6">
             <div className="flex min-w-0 items-center gap-4">
               <Palette className="size-10 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
               <div className="min-w-0">
@@ -224,6 +331,12 @@ export function CreateFlyerPage() {
           {submitting ? "Opening editor…" : "Generate flyer"}
         </Button>
       </form>
+
+      <FlyerCreationLoading
+        open={creationLoadingOpen}
+        onCancel={cancelCreation}
+        previewDimensions={{ width: 1080, height: 1350 }}
+      />
     </div>
   );
 }
