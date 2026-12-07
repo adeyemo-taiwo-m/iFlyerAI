@@ -1,15 +1,15 @@
 ---
 name: sharpflyer-product-engineering
-description: Enforces correct, accurate, secure, requirement-driven engineering of SharpFlyer AI, an AI-assisted promotional flyer tool for Nigerian businesses. Use whenever planning, writing, modifying, debugging, reviewing, or testing any SharpFlyer code, database schema, template, AI feature, rendering logic, credits, payments, uploads, authentication, or backend/API work, even if the user does not mention the product name. Also use for adding templates, new field types, AI features, plans or pricing, migrations, webhooks, and for any task that touches prices, phone numbers, business names, logos, credits, or exports.
+description: Enforces correct, accurate, secure, requirement-driven engineering of iFlyerAI, an AI-assisted promotional flyer tool for Nigerian businesses. Use whenever planning, writing, modifying, debugging, reviewing, or testing any iFlyerAI code, database schema, template, AI feature, rendering logic, credits, payments, uploads, authentication, or backend/API work, even if the user does not mention the product name. Also use for adding templates, new field types, AI features, plans or pricing, migrations, webhooks, and for any task that touches prices, phone numbers, business names, logos, credits, or exports.
 ---
 
-# SharpFlyer AI Product Engineering Enforcement
+# iFlyerAI Product Engineering Enforcement
 
 ## 0. Mission and authority
 
-This skill defines the required engineering, product-accuracy, security, and review standards for SharpFlyer AI.
+This skill defines the required engineering, product-accuracy, security, and review standards for iFlyerAI.
 
-SharpFlyer exists to help Nigerian businesses create professional promotional flyers quickly and **correctly**. A flyer with the wrong price, wrong phone number, or wrong business name is worse than no flyer, because the customer publishes it and loses money or credibility. Accuracy, trust, and cost control are therefore the first engineering concerns, ahead of cleverness and speed of delivery.
+iFlyerAI exists to help Nigerian businesses create professional promotional flyers quickly and **correctly**. A flyer with the wrong price, wrong phone number, or wrong business name is worse than no flyer, because the customer publishes it and loses money or credibility. Accuracy, trust, and cost control are therefore the first engineering concerns, ahead of cleverness and speed of delivery.
 
 The agent must make the founder's work easier. It must not create extra work through careless changes, silent scope expansion, invented requirements, unverified claims of success, or repeated violations of rules that are already written down here.
 
@@ -431,7 +431,7 @@ FORBIDDEN:
 
 ## 14. Frontend and UI work
 
-All UI work must also comply with the `design-quality-enforcement` skill. In case of conflict on visual or UX matters, that skill wins. This section adds SharpFlyer-specific requirements.
+All UI work must also comply with the `design-quality-enforcement` skill. In case of conflict on visual or UX matters, that skill wins. This section adds iFlyerAI-specific requirements.
 
 REQUIRED:
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CircleAlert, Loader2 } from "lucide-react";
 
 import { signInAction } from "@/app/actions/flyers";
-import { SharpFlyerLogo } from "@/components/sharpflyer/logo";
+import { IFlyerAILogo } from "@/components/sharpflyer/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,7 +47,7 @@ export function AuthSignInForm({ redirectTo }: { redirectTo: string }) {
   return (
     <div className="flex w-full max-w-md flex-col gap-6 rounded-[28px] bg-surface p-6 sm:p-8">
       <div className="flex flex-col gap-2">
-        <SharpFlyerLogo size={28} />
+        <IFlyerAILogo size={28} />
         <h1 className="mt-3 text-h1 text-foreground">Sign in</h1>
         <p className="text-body text-muted-foreground">
           Enter your email to open your designs and create flyers.

@@ -77,7 +77,7 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
       style: "bold",
       formats: ["ig_post", "status"],
       status: "published",
-      license: { author: "SharpFlyer", type: "original", fonts: ["Inter"] },
+      license: { author: "iFlyerAI", type: "original", fonts: ["Inter"] },
       definition_hash: "different-hash-for-published-v1",
     });
 

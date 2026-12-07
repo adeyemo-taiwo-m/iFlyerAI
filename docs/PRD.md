@@ -1,4 +1,4 @@
-# SharpFlyer AI: Product Requirements Document
+# iFlyerAI: Product Requirements Document
 
 *AI-powered promotional flyer creation for Nigerian businesses*
 
@@ -6,7 +6,7 @@
 
 | Field | Value |
 | --- | --- |
-| Product name | SharpFlyer AI |
+| Product name | iFlyerAI |
 | Document title | Product Requirements Document (PRD) |
 | Document owner | \[Founder name\] |
 | Contributors | \[Designer\], \[Developer\], \[Advisor\] |
@@ -27,7 +27,7 @@
 
 ### 2.1 What it is
 
-SharpFlyer AI is a web-based tool that lets businesses create professional promotional flyers in minutes. A user picks a professionally designed template from a curated gallery, enters their business details (headline, offer, price, contact number, logo, product photo), and receives a finished flyer sized for WhatsApp Status, Instagram, Facebook, and print.
+iFlyerAI is a web-based tool that lets businesses create professional promotional flyers in minutes. A user picks a professionally designed template from a curated gallery, enters their business details (headline, offer, price, contact number, logo, product photo), and receives a finished flyer sized for WhatsApp Status, Instagram, Facebook, and print.
 
 ### 2.2 What it does
 

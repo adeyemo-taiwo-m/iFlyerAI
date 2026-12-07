@@ -14,7 +14,7 @@ export default async function AdminPage() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6">
       <div>
-        <p className="text-caption text-muted-foreground">SharpFlyer operations</p>
+        <p className="text-caption text-muted-foreground">iFlyerAI operations</p>
         <h1 className="mt-2 text-h1 text-foreground">Admin</h1>
         <p className="mt-2 max-w-2xl text-body text-muted-foreground">Usage, template publication, AI cost, and render health. Admin actions are recorded in the audit log.</p>
       </div>

@@ -89,7 +89,7 @@ export function DesignPromptPage() {
         <p className="text-caption text-muted-foreground">Alternative creation flow</p>
         <h1 className="text-h1 text-foreground">Create with AI</h1>
         <p className="max-w-prose text-body text-muted-foreground">
-          Describe the direction you want. AI proposes a constrained design that uses approved SharpFlyer layouts and stays editable in the flyer editor.
+          Describe the direction you want. AI proposes a constrained design that uses approved iFlyerAI layouts and stays editable in the flyer editor.
         </p>
       </div>
 

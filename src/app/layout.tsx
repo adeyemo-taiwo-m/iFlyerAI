@@ -12,7 +12,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
-  title: "SharpFlyer AI",
+  title: "iFlyerAI",
   description: "Pick a design. Add your details. Export a flyer you can post today.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
@@ -20,14 +20,14 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
-    siteName: "SharpFlyer AI",
-    title: "SharpFlyer AI",
+    siteName: "iFlyerAI",
+    title: "iFlyerAI",
     description: "Pick a design. Add your details. Export a flyer you can post today.",
-    images: [{ url: "/og-image.svg", width: 1200, height: 630, alt: "SharpFlyer AI flyer creation" }],
+    images: [{ url: "/og-image.svg", width: 1200, height: 630, alt: "iFlyerAI flyer creation" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "SharpFlyer AI",
+    title: "iFlyerAI",
     description: "Pick a design. Add your details. Export a flyer you can post today.",
     images: ["/og-image.svg"],
   },

@@ -3,22 +3,22 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Temporary SharpFlyer logo component built from the construction rules in Design System Section 2.3.
+ * Temporary iFlyerAI logo component built from the construction rules in Design System Section 2.3.
  * TODO(temporary-logo): Replace this temporary text wordmark and SVG symbol with the final commissioned vector asset when ready.
  */
-export function SharpFlyerLogo({
+export function IFlyerAILogo({
   className,
   showWordmark = true,
   size = 24,
   variant = "default",
-  wordmark = "sharpflyer",
+  wordmark = "iflyer",
   wordmarkOnly = false,
 }: {
   className?: string;
   showWordmark?: boolean;
   size?: number;
   variant?: "default" | "accent";
-  wordmark?: "sharpflyer" | "iflyer";
+  wordmark?: "iflyer";
   wordmarkOnly?: boolean;
 }) {
   return (
@@ -60,16 +60,12 @@ export function SharpFlyerLogo({
       )}
       {showWordmark && (
         <span className="inline-flex items-baseline text-[17px] leading-none">
-          {wordmark === "iflyer" ? (
-            <span className="font-semibold tracking-normal text-brand">iFlyerAI</span>
-          ) : (
-            <>
-              <span className="font-bold tracking-[-0.04em] text-foreground">
-                SharpFlyer
-              </span>
-              <span className="ml-1 font-medium text-muted-foreground">AI</span>
-            </>
-          )}
+          <span className={cn(
+            "font-semibold tracking-normal",
+            wordmark === "iflyer" ? "text-brand" : "text-foreground",
+          )}>
+            iFlyerAI
+          </span>
         </span>
       )}
     </span>

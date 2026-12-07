@@ -1,4 +1,4 @@
-# SharpFlyer AI: Implementation Plan for the AI Coding Agent
+# iFlyerAI: Implementation Plan for the AI Coding Agent
 
 **Version 1.0 · 9 Nov 2026 · Stack: Next.js (App Router), TypeScript, Tailwind v4, shadcn/ui, Supabase, Zod, render worker**
 

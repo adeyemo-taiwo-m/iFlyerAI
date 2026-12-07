@@ -20,7 +20,7 @@ import {
 
 import { signOutAction } from "@/app/actions/flyers";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
-import { SharpFlyerLogo } from "@/components/sharpflyer/logo";
+import { IFlyerAILogo } from "@/components/sharpflyer/logo";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
@@ -164,7 +164,7 @@ export function AppShell({
               href="/app"
               className="inline-flex h-12 items-center rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <SharpFlyerLogo
+              <IFlyerAILogo
                 size={26}
                 variant="accent"
                 wordmark="iflyer"
@@ -271,7 +271,7 @@ export function AppShell({
         <div
           className={cn(
             "flex min-w-0 flex-1 flex-col lg:mt-5 lg:mr-3 lg:overflow-hidden lg:rounded-t-[24px] lg:border lg:border-b-0 lg:border-border/60",
-            isHomeRoute ? "bg-home-hero" : "bg-background",
+            "bg-home-hero",
           )}
         >
           {/* Top App Bar (56px mobile / 64px desktop) */}
@@ -298,10 +298,10 @@ export function AppShell({
                 ) : (
                   <Link
                     href="/app"
-                    aria-label="SharpFlyer home"
+                    aria-label="iFlyerAI home"
                     className="inline-flex items-center lg:hidden"
                   >
-                    <SharpFlyerLogo size={24} showWordmark={false} variant="accent" />
+                    <IFlyerAILogo size={24} showWordmark={false} variant="accent" />
                   </Link>
                 )}
                 <span className="truncate text-[16px] font-semibold leading-[1.25] text-foreground">

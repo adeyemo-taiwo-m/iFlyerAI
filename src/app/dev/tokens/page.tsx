@@ -122,7 +122,7 @@ export default function TokensPage() {
   return (
     <main className="min-h-dvh bg-surface p-4 text-foreground sm:p-8">
       <div className="mx-auto max-w-6xl">
-        <p className="text-callout text-brand-text">SharpFlyer development tools</p>
+        <p className="text-callout text-brand-text">iFlyerAI development tools</p>
         <h1 className="mt-3 text-h1">Design tokens</h1>
         <p className="mt-2 max-w-prose text-body-lg text-muted-foreground">
           Token reference for the light and dark application themes: color palette, type scale, radii, and elevation.

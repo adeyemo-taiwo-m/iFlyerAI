@@ -1,8 +1,8 @@
-# SharpFlyer AI specification
+# iFlyerAI specification
 
 **Version 1.0 · 9 Nov 2026 · Status: Draft for approval · Owner: founder · Applies to: everything under `src/server/ai`**
 
-This document defines how AI is used in SharpFlyer AI: which features exist, how every call is made, what prompts and schemas look like, how output is checked, what limits and fallbacks apply, how cost is logged, and how quality is evaluated. It works together with `docs/PRD.md` (AI-xxx requirements), `README.md` (section 9), and the `sharpflyer-product-engineering` skill (sections 2.5 and 9).
+This document defines how AI is used in iFlyerAI: which features exist, how every call is made, what prompts and schemas look like, how output is checked, what limits and fallbacks apply, how cost is logged, and how quality is evaluated. It works together with `docs/PRD.md` (AI-xxx requirements), `README.md` (section 9), and the `sharpflyer-product-engineering` skill (sections 2.5 and 9).
 
 > **Read the rule first.** All AI calls must pass through `src/server/ai`, validate output with Zod, and leave the user able to finish a flyer without AI.
 
@@ -18,7 +18,7 @@ The PRD describes these items in section 6.1 and section 7.4, and the Phase 12 p
 
 ## 1. Purpose and scope
 
-### 1.1 What AI does in SharpFlyer
+### 1.1 What AI does in iFlyerAI
 
 AI helps with **soft content and image preparation**. It never touches the facts that make a flyer trustworthy.
 

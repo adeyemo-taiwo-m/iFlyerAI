@@ -252,7 +252,7 @@ export function createUploadedFlyerTemplate(entry: UploadedFlyerCatalogEntry): T
       tags: [...entry.tags],
       style: entry.style,
       license: {
-        author: "SharpFlyer uploaded artwork",
+        author: "iFlyerAI uploaded artwork",
         type: "User-provided artwork",
         fonts: ["Inter"],
       },

@@ -75,7 +75,7 @@ export default function UiGallery() {
         <div className="mx-auto max-w-5xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-callout text-brand-text">SharpFlyer development tools</p>
+              <p className="text-callout text-brand-text">iFlyerAI development tools</p>
               <h1 className="mt-2 text-h1">Component states</h1>
               <p className="mt-2 text-body-lg text-muted-foreground">
                 Interactive reference for Phase 0 components in light and dark themes.

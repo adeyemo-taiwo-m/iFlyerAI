@@ -88,7 +88,7 @@ export function ExportSheet({
       const blob = await response.blob();
       const file = new File([blob], `sharpflyer-${flyerId}.${fileType}`, { type: blob.type || `image/${fileType}` });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ title: "SharpFlyer flyer", files: [file] });
+        await navigator.share({ title: "iFlyerAI flyer", files: [file] });
         trackClient("flyer_shared", { format, method: "file" }, correlationId);
         return;
       }
@@ -97,7 +97,7 @@ export function ExportSheet({
     }
     if (navigator.share) {
       try {
-        await navigator.share({ title: "SharpFlyer flyer", url });
+        await navigator.share({ title: "iFlyerAI flyer", url });
         trackClient("flyer_shared", { format, method: "url" }, correlationId);
       } catch {
         // The user may dismiss the share sheet; there is no error to show.

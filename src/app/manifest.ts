@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SharpFlyer AI",
-    short_name: "SharpFlyer",
+    name: "iFlyerAI",
+    short_name: "iFlyerAI",
     description: "Create accurate promotional flyers from real templates.",
     start_url: "/",
     display: "standalone",

@@ -1,8 +1,8 @@
-# SharpFlyer AI Design System
+# iFlyerAI Design System
 
 **Version 1.0 · Status: Draft for approval · Font: Inter only · Components: shadcn/ui · Themes: Light and Dark**
 
-This document is the single source of truth for how SharpFlyer AI looks, feels, and sounds. Designers, developers, and AI coding agents must use it. It works together with the `design-quality-enforcement` skill and `docs/PRD.md`.
+This document is the single source of truth for how iFlyerAI looks, feels, and sounds. Designers, developers, and AI coding agents must use it. It works together with the `design-quality-enforcement` skill and `docs/PRD.md`.
 
 ---
 
@@ -17,7 +17,7 @@ This document is the single source of truth for how SharpFlyer AI looks, feels, 
 7. Iconography
 8. Motion
 9. shadcn/ui component specifications
-10. SharpFlyer-specific components
+10. iFlyerAI-specific components
 11. Patterns: navigation, forms, states, copy
 12. Accessibility
 13. Implementation: tokens, font setup, Tailwind, shadcn config
@@ -67,7 +67,7 @@ The user explicitly requested this design system, including shadows. Therefore:
 
 ### 2.1 Name and positioning
 
-- **Product name:** SharpFlyer AI. Short form in running text: **SharpFlyer**.
+- **Product name:** iFlyerAI. Short form in running text: **iFlyerAI**.
 - **Category:** AI-assisted promotional flyer creation for businesses.
 - **Promise:** Professional flyers in minutes, with your price and phone number always correct.
 - **Tagline (marketing):** *Sharp flyers, sharp sharp.* ("Sharp sharp" is Nigerian slang for quickly and well.) Use on the landing page, social profiles, and campaigns. Do not use in error messages, billing, legal text, or settings.
@@ -84,7 +84,7 @@ The user explicitly requested this design system, including shadows. Therefore:
 
 ### 2.3 Logo system
 
-**Wordmark:** "SharpFlyer" set in Inter Bold (700), letter-spacing −0.04em, followed by "AI" in Inter Medium (500) in the muted text color. Wordmark and "AI" share one baseline and one font size. Sentence-case words are joined with no space: **SharpFlyer**.
+**Wordmark:** "iFlyerAI" set in Inter Bold (700), letter-spacing −0.04em. Sentence-case words are joined with no space: **iFlyerAI**.
 
 **Symbol (mark):** A rounded square containing a bold **S** in Inter Bold. Three corners are rounded; **the top-right corner is cut square**, a quiet nod to "sharp." Use the same construction everywhere.
 
@@ -198,9 +198,9 @@ A **neutral base** (white, soft grays, ink) with **one accent blue**. Semantic c
 
 ### 3.4 Mapping to shadcn/ui variables
 
-shadcn's `accent` means a subtle hover surface, not a brand color. SharpFlyer's brand blue is the separate `brand` token.
+shadcn's `accent` means a subtle hover surface, not a brand color. iFlyerAI's brand blue is the separate `brand` token.
 
-| shadcn variable | SharpFlyer token |
+| shadcn variable | iFlyerAI token |
 |---|---|
 | `--background` / `--foreground` | `background` / `foreground` |
 | `--card` / `--card-foreground` | `background` (light) or `surface` (dark) / `foreground` |
@@ -437,7 +437,7 @@ Design starts at **360px**.
 
 ### 6.1 Elevation philosophy
 
-Apple-like depth comes from **soft, diffuse, low-opacity shadows used sparingly**, and from layering surface colors. In SharpFlyer, **elevation means the element floats above the page**. Static content sits flat.
+Apple-like depth comes from **soft, diffuse, low-opacity shadows used sparingly**, and from layering surface colors. In iFlyerAI, **elevation means the element floats above the page**. Static content sits flat.
 
 ### 6.2 Elevation levels
 
@@ -752,7 +752,7 @@ Use `react-hook-form` with `zod` and shadcn `Form`. Validate on blur, then on ch
 
 ---
 
-## 10. SharpFlyer-specific components
+## 10. iFlyerAI-specific components
 
 ### 10.1 Template tile
 
@@ -965,7 +965,7 @@ Verify in the browser that `₦850,000` renders in Inter. If features such as ta
   --input: #F5F5F7;
   --ring: #0071E3;
 
-  /* SharpFlyer tokens */
+  /* iFlyerAI tokens */
   --surface: #F5F5F7;
   --surface-2: #E8E8ED;
   --brand: #0071E3;

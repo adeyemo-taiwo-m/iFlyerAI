@@ -1,4 +1,4 @@
-# SharpFlyer template specification
+# iFlyerAI template specification
 
 This specification will document the versioned template JSON schema, field types, regions, palettes, assets, and rendering constraints.
 
