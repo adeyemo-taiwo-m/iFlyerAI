@@ -402,7 +402,7 @@ export function ReturningUserHome({
           </div>
 
           {flyers.length === 0 ? (
-            <div className="flex gap-4 overflow-x-auto pb-2">
+            <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {SAMPLE_RECENT_FLYERS.map((sample) => {
                 const isFavorite = favoriteIds.includes(sample.id);
 
@@ -466,7 +466,7 @@ export function ReturningUserHome({
               })}
             </div>
           ) : (
-            <div className="flex gap-4 overflow-x-auto pb-2">
+            <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {flyers.slice(0, 8).map((flyer) => {
                 const isFavorite = favoriteIds.includes(flyer.id);
                 const isBusy = busyFlyerId === flyer.id;
@@ -574,7 +574,7 @@ export function ReturningUserHome({
           <div
             role="group"
             aria-label="Filter designs by category"
-            className="flex items-center gap-4 overflow-x-auto pb-1"
+            className="flex items-center gap-4 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {filterOptions.map((option) => {
               const selected = activeFilter === option.id;
@@ -624,7 +624,7 @@ export function ReturningUserHome({
           <div
             role="list"
             aria-label="Popular flyer designs"
-            className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 pt-1"
+            className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {POPULAR_DESIGNS.map((design) => (
               <FlyerCard

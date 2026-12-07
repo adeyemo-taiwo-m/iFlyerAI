@@ -311,11 +311,6 @@ export function TemplatesGallery({
             ))}
           </div>
 
-          <div className="mt-10 flex flex-col items-center gap-3">
-            <p className="text-[12px] font-normal text-muted-foreground tabular-nums">
-              {countLabel}
-            </p>
-          </div>
         </>
       ) : (
         <div className="mt-8 flex flex-col items-center gap-3 rounded-[20px] bg-surface px-6 py-16 text-center">
