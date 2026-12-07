@@ -81,7 +81,7 @@ function resolvePageTitle(pathname: string): {
     return { title: "Design details", backHref: "/app/templates", isEditor: false };
   }
   if (pathname.startsWith("/app/templates")) {
-    return { title: "", isEditor: false };
+    return { title: "Templates", isEditor: false };
   }
   if (pathname.startsWith("/app/flyers")) {
     return { title: "My flyers", isEditor: false };

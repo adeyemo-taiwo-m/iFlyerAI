@@ -1,9 +1,6 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,28 +8,24 @@ import {
   Copy,
   ExternalLink,
   Heart,
-  LayoutTemplate,
-  Loader2,
-  MoreHorizontal,
   Plus,
-  Tag,
   Trash2,
 } from "lucide-react";
 
 import { deleteFlyerAction, duplicateFlyerAction } from "@/app/actions/flyers";
 import { useAppShell } from "@/components/sharpflyer/app-shell";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
+import { FlyerCard } from "@/components/sharpflyer/flyer-card";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getUploadedFlyerTemplateEntry } from "@/lib/uploaded-flyer-catalog";
 import type { FlyerListItem } from "@/server/flyers";
 import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
+import { getTemplateCategoryIcon } from "@/components/sharpflyer/template-category-icons";
 
 const FAVORITES_STORAGE_KEY = "sharpflyer:favorite-flyers:v1";
 const FAVORITES_CHANGE_EVENT = "sharpflyer:favorites-changed";
@@ -41,6 +34,7 @@ const EMPTY_FAVORITES_RAW = "[]";
 type SampleRecentFlyer = {
   id: string;
   title: string;
+  category: string;
   imageSrc: string;
   href: string;
 };
@@ -48,6 +42,7 @@ type SampleRecentFlyer = {
 type PopularDesign = {
   id: string;
   title: string;
+  category: string;
   imageSrc: string;
   href: string;
 };
@@ -56,36 +51,42 @@ const SAMPLE_RECENT_FLYERS: SampleRecentFlyer[] = [
   {
     id: "sample-birthday",
     title: "Vic Birthday Design Flyer",
+    category: "Events",
     imageSrc: `/flyers-images/${encodeURIComponent("Birthday.png")}`,
     href: "/app/templates",
   },
   {
     id: "sample-cleaning",
     title: "Home Washing Flyer",
+    category: "Business",
     imageSrc: `/flyers-images/${encodeURIComponent("Claning Design.png")}`,
     href: "/app/templates",
   },
   {
     id: "sample-quickbite",
     title: "Food App Flyer",
+    category: "Food",
     imageSrc: `/flyers-images/${encodeURIComponent("QuickBite launch.png")}`,
     href: "/app/templates",
   },
   {
     id: "sample-celebration",
     title: "Celebration Flyer",
+    category: "Events",
     imageSrc: `/flyers-images/${encodeURIComponent("\u00C0J\u1ECCY\u1ECC\u0300 \u00CCB\u00C1\u1E62EP\u1ECC\u0300.png")}`,
     href: "/app/templates",
   },
   {
     id: "sample-dinner-award",
     title: "Dinner Award Flyer",
+    category: "Events",
     imageSrc: `/flyers-images/${encodeURIComponent("Dinner and Award Night Main flyer.png")}`,
     href: "/app/templates",
   },
   {
     id: "sample-solar-energy",
     title: "Solar Energy Flyer",
+    category: "Business",
     imageSrc: `/flyers-images/${encodeURIComponent("Solar Energy.png")}`,
     href: "/app/templates",
   },
@@ -95,30 +96,35 @@ const POPULAR_DESIGNS: PopularDesign[] = [
   {
     id: "popular-food-app",
     title: "Food App Flyer",
+    category: "Food",
     imageSrc: `/flyers-images/${encodeURIComponent("QuickBite.png")}`,
     href: "/app/templates",
   },
   {
     id: "popular-summit",
     title: "Summit Flyer",
+    category: "Business",
     imageSrc: `/flyers-images/${encodeURIComponent("Programme.png")}`,
     href: "/app/templates",
   },
   {
     id: "popular-solar",
     title: "Solar Flyer",
+    category: "Business",
     imageSrc: `/flyers-images/${encodeURIComponent("Solar Energy.png")}`,
     href: "/app/templates",
   },
   {
     id: "popular-inverter",
     title: "Inverter Flyer",
+    category: "Business",
     imageSrc: `/flyers-images/${encodeURIComponent("Solar Supply.png")}`,
     href: "/app/templates",
   },
   {
     id: "popular-dinner-award",
     title: "Dinner Award Flyer",
+    category: "Events",
     imageSrc: `/flyers-images/${encodeURIComponent("Dinner and Award Night Main flyer.png")}`,
     href: "/app/templates",
   },
@@ -277,6 +283,11 @@ export function ReturningUserHome({
     [templates],
   );
 
+  const templateCategoryById = React.useMemo(
+    () => new Map(templates.map((template) => [template.id, template.category])),
+    [templates],
+  );
+
   const latestFlyer = flyers[0] ?? null;
   const continueHref = latestFlyer
     ? `/app/create/${latestFlyer.id}`
@@ -396,28 +407,15 @@ export function ReturningUserHome({
                 const isFavorite = favoriteIds.includes(sample.id);
 
                 return (
-                  <article
+                  <FlyerCard
                     key={sample.id}
-                    className="group flex w-[236px] shrink-0 flex-col gap-2 sm:w-[256px]"
-                  >
-                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface">
-                      <Link
-                        href={sample.href}
-                        className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 z-[1] rounded-[16px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
-                        />
-                        <Image
-                          src={sample.imageSrc}
-                          alt={`${sample.title} preview`}
-                          fill
-                          sizes="(max-width: 640px) 236px, 256px"
-                          className="object-cover"
-                        />
-                      </Link>
-
+                    title={sample.title}
+                    category={sample.category}
+                    href={sample.href}
+                    imageSrc={sample.imageSrc}
+                    sizes="(max-width: 640px) 236px, 256px"
+                    className="w-[236px] shrink-0 sm:w-[256px]"
+                    overlay={
                       <button
                         type="button"
                         aria-pressed={isFavorite}
@@ -437,55 +435,33 @@ export function ReturningUserHome({
                           strokeWidth={1.75}
                         />
                       </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 px-2">
-                      <Link
-                        href={sample.href}
-                        className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[1.5] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {sample.title}
-                      </Link>
-
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label={`More actions for ${sample.title}`}
-                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                    }
+                    menuContent={
+                      <>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={sample.href}
+                            className="flex items-center gap-2 text-small"
                           >
-                            <MoreHorizontal
+                            <ExternalLink
                               className="size-4"
                               strokeWidth={1.75}
                             />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem asChild>
-                            <Link
-                              href={sample.href}
-                              className="flex items-center gap-2 text-small"
-                            >
-                              <ExternalLink
-                                className="size-4"
-                                strokeWidth={1.75}
-                              />
-                              <span>Start similar design</span>
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link
-                              href="/app/create"
-                              className="flex items-center gap-2 text-small"
-                            >
-                              <Plus className="size-4" strokeWidth={1.75} />
-                              <span>Create new flyer</span>
-                            </Link>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </article>
+                            <span>Start similar design</span>
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href="/app/create"
+                            className="flex items-center gap-2 text-small"
+                          >
+                            <Plus className="size-4" strokeWidth={1.75} />
+                            <span>Create new flyer</span>
+                          </Link>
+                        </DropdownMenuItem>
+                      </>
+                    }
+                  />
                 );
               })}
             </div>
@@ -495,30 +471,22 @@ export function ReturningUserHome({
                 const isFavorite = favoriteIds.includes(flyer.id);
                 const isBusy = busyFlyerId === flyer.id;
                 const fallbackPreviewUrl = `/api/templates/${flyer.template_id}/preview?format=${flyer.format}`;
+                const flyerCategory =
+                  templateCategoryById.get(flyer.template_id) ??
+                  getUploadedFlyerTemplateEntry(flyer.template_id)?.category;
 
                 return (
-                  <article
+                  <FlyerCard
                     key={flyer.id}
-                    className="group flex w-[236px] shrink-0 flex-col gap-2 sm:w-[256px]"
-                  >
-                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface">
-                      <Link
-                        href={`/app/create/${flyer.id}`}
-                        className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 rounded-[16px] opacity-0 shadow-2 transition-opacity duration-150 lg:group-hover:opacity-100"
-                        />
-                        <img
-                          src={flyer.previewUrl ?? fallbackPreviewUrl}
-                          alt={`${flyer.title} flyer preview`}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover"
-                        />
-                      </Link>
-
+                    title={flyer.title}
+                    category={flyerCategory}
+                    href={`/app/create/${flyer.id}`}
+                    imageSrc={flyer.previewUrl ?? fallbackPreviewUrl}
+                    imageAlt={`${flyer.title} flyer preview`}
+                    useNativeImg
+                    menuTriggerBusy={isBusy}
+                    className="w-[236px] shrink-0 sm:w-[256px]"
+                    overlay={
                       <button
                         type="button"
                         aria-pressed={isFavorite}
@@ -538,66 +506,39 @@ export function ReturningUserHome({
                           strokeWidth={1.75}
                         />
                       </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 px-2">
-                      <Link
-                        href={`/app/create/${flyer.id}`}
-                        className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[1.5] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {flyer.title}
-                      </Link>
-
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            aria-label={`More actions for ${flyer.title}`}
-                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <MoreHorizontal
-                                className="size-4"
-                                strokeWidth={1.75}
-                              />
-                            )}
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem asChild>
-                            <Link
-                              href={`/app/create/${flyer.id}`}
-                              className="flex items-center gap-2 text-small"
-                            >
-                              <ExternalLink
-                                className="size-4"
-                                strokeWidth={1.75}
-                              />
-                              <span>Open in editor</span>
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => void handleDuplicate(flyer.id)}
+                    }
+                    menuContent={
+                      <>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={`/app/create/${flyer.id}`}
                             className="flex items-center gap-2 text-small"
                           >
-                            <Copy className="size-4" strokeWidth={1.75} />
-                            <span>Duplicate</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            onSelect={() => void handleDelete(flyer)}
-                            className="flex items-center gap-2 text-small text-danger-text focus:bg-danger-tint focus:text-danger-text"
-                          >
-                            <Trash2 className="size-4" strokeWidth={1.75} />
-                            <span>Delete flyer</span>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </article>
+                            <ExternalLink
+                              className="size-4"
+                              strokeWidth={1.75}
+                            />
+                            <span>Open in editor</span>
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => void handleDuplicate(flyer.id)}
+                          className="flex items-center gap-2 text-small"
+                        >
+                          <Copy className="size-4" strokeWidth={1.75} />
+                          <span>Duplicate</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={() => void handleDelete(flyer)}
+                          className="flex items-center gap-2 text-small text-danger-text focus:bg-danger-tint focus:text-danger-text"
+                        >
+                          <Trash2 className="size-4" strokeWidth={1.75} />
+                          <span>Delete flyer</span>
+                        </DropdownMenuItem>
+                      </>
+                    }
+                  />
                 );
               })}
             </div>
@@ -637,7 +578,7 @@ export function ReturningUserHome({
           >
             {filterOptions.map((option) => {
               const selected = activeFilter === option.id;
-              const Icon = option.kind === "all" ? LayoutTemplate : Tag;
+              const Icon = getTemplateCategoryIcon(option.id);
               return (
                 <button
                   key={option.id}
@@ -686,66 +627,39 @@ export function ReturningUserHome({
             className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 pt-1"
           >
             {POPULAR_DESIGNS.map((design) => (
-              <article
+              <FlyerCard
                 key={design.id}
                 role="listitem"
-                className="group flex w-[196px] shrink-0 snap-start flex-col gap-2 sm:w-[209px]"
-              >
-                <Link
-                  href={design.href}
-                  data-testid={`home-popular-design-${design.id}`}
-                  className="relative block aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface shadow-1 outline-none transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-2 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Image
-                    src={design.imageSrc}
-                    alt={`${design.title} preview`}
-                    fill
-                    sizes="(max-width: 640px) 196px, 209px"
-                    className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
-                  />
-                </Link>
-
-                <div className="flex min-h-8 items-center justify-between gap-2 px-1">
-                  <Link
-                    href={design.href}
-                    className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[1.5] text-foreground outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {design.title}
-                  </Link>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={`More actions for ${design.title}`}
-                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground opacity-70 transition-[background-color,opacity] hover:bg-surface hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+                title={design.title}
+                category={design.category}
+                href={design.href}
+                imageSrc={design.imageSrc}
+                sizes="(max-width: 640px) 196px, 209px"
+                testId={`home-popular-design-${design.id}`}
+                className="w-[196px] shrink-0 snap-start sm:w-[209px]"
+                menuContent={
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link
+                        href={design.href}
+                        className="flex items-center gap-2 text-small"
                       >
-                        <MoreHorizontal className="size-4" strokeWidth={1.75} />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href={design.href}
-                          className="flex items-center gap-2 text-small"
-                        >
-                          <ExternalLink className="size-4" strokeWidth={1.75} />
-                          <span>Browse templates</span>
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href="/app/create"
-                          className="flex items-center gap-2 text-small"
-                        >
-                          <Plus className="size-4" strokeWidth={1.75} />
-                          <span>Create a flyer</span>
-                        </Link>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </article>
+                        <ExternalLink className="size-4" strokeWidth={1.75} />
+                        <span>Browse templates</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link
+                        href="/app/create"
+                        className="flex items-center gap-2 text-small"
+                      >
+                        <Plus className="size-4" strokeWidth={1.75} />
+                        <span>Create a flyer</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  </>
+                }
+              />
             ))}
           </div>
         </section>
