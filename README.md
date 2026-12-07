@@ -1,4 +1,4 @@
-# SharpFlyer AI
+# iFlyerAI
 
 AI-powered promotional flyer creation for Nigerian businesses. Users pick a curated template, enter their details (headline, price, phone, logo, product image), and export a professional flyer for WhatsApp Status, Instagram, Facebook, or print.
 
