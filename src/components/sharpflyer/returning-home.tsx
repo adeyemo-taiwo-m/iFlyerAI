@@ -19,10 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import {
-  deleteFlyerAction,
-  duplicateFlyerAction,
-} from "@/app/actions/flyers";
+import { deleteFlyerAction, duplicateFlyerAction } from "@/app/actions/flyers";
 import { useAppShell } from "@/components/sharpflyer/app-shell";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { Button } from "@/components/ui/button";
@@ -141,7 +138,9 @@ function subscribeFavorites(callback: () => void): () => void {
 function readFavoritesSnapshot(): string {
   if (typeof window === "undefined") return EMPTY_FAVORITES_RAW;
   try {
-    return window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? EMPTY_FAVORITES_RAW;
+    return (
+      window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? EMPTY_FAVORITES_RAW
+    );
   } catch {
     return EMPTY_FAVORITES_RAW;
   }
@@ -172,7 +171,10 @@ function capitalize(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
-function matchesFilter(template: TemplateSummary, activeFilter: string): boolean {
+function matchesFilter(
+  template: TemplateSummary,
+  activeFilter: string,
+): boolean {
   if (activeFilter === "all") return true;
   if (template.category.toLowerCase() === activeFilter) return true;
   if (template.style.toLowerCase() === activeFilter) return true;
@@ -180,7 +182,9 @@ function matchesFilter(template: TemplateSummary, activeFilter: string): boolean
 }
 
 function buildFilterOptions(templates: TemplateSummary[]): FilterOption[] {
-  const options: FilterOption[] = [{ id: "all", label: "All templates", kind: "all" }];
+  const options: FilterOption[] = [
+    { id: "all", label: "All templates", kind: "all" },
+  ];
   const seen = new Set<string>(["all"]);
 
   const categories = Array.from(
@@ -190,7 +194,11 @@ function buildFilterOptions(templates: TemplateSummary[]): FilterOption[] {
     for (const category of categories) {
       if (seen.has(category)) continue;
       seen.add(category);
-      options.push({ id: category, label: capitalize(category), kind: "category" });
+      options.push({
+        id: category,
+        label: capitalize(category),
+        kind: "category",
+      });
     }
   }
 
@@ -244,7 +252,10 @@ export function ReturningUserHome({
     readFavoritesSnapshot,
     getServerFavoritesSnapshot,
   );
-  const favoriteIds = React.useMemo(() => parseFavoriteIds(favoritesRaw), [favoritesRaw]);
+  const favoriteIds = React.useMemo(
+    () => parseFavoriteIds(favoritesRaw),
+    [favoritesRaw],
+  );
   const [busyFlyerId, setBusyFlyerId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
@@ -261,10 +272,15 @@ export function ReturningUserHome({
     }
   }, []);
 
-  const filterOptions = React.useMemo(() => buildFilterOptions(templates), [templates]);
+  const filterOptions = React.useMemo(
+    () => buildFilterOptions(templates),
+    [templates],
+  );
 
   const latestFlyer = flyers[0] ?? null;
-  const continueHref = latestFlyer ? `/app/create/${latestFlyer.id}` : "/app/create";
+  const continueHref = latestFlyer
+    ? `/app/create/${latestFlyer.id}`
+    : "/app/create";
 
   async function handleDuplicate(flyerId: string) {
     setActionError(null);
@@ -279,7 +295,11 @@ export function ReturningUserHome({
   }
 
   async function handleDelete(flyer: FlyerListItem) {
-    if (!window.confirm(`Delete '${flyer.title}'? This removes the flyer and its exports.`)) {
+    if (
+      !window.confirm(
+        `Delete '${flyer.title}'? This removes the flyer and its exports.`,
+      )
+    ) {
       return;
     }
     setActionError(null);
@@ -306,8 +326,7 @@ export function ReturningUserHome({
         </div>
         <div className="mx-auto flex w-full max-w-[764px] flex-col items-center gap-2">
           <h1 className="text-[clamp(2rem,1.45rem+2.2vw,3rem)] font-normal leading-[1.3] tracking-[-0.015em] text-foreground">
-            What are you{" "}
-            <span className="text-brand">promoting</span> today?
+            What are you <span className="text-brand">promoting</span> today?
           </h1>
           <p className="max-w-prose text-[16px] font-normal leading-[1.5] text-muted-foreground">
             Create a professional flyer for your business in minutes.
@@ -333,8 +352,8 @@ export function ReturningUserHome({
             className="h-12 min-w-[172px] border border-border bg-background px-6 text-[14px] font-medium leading-[1.5] text-foreground ring-0 hover:bg-surface"
           >
             <Link href={continueHref}>
-              <Plus className="size-5" strokeWidth={1.75} />
               <span>Continue editing</span>
+              <ArrowRight className="size-5" strokeWidth={1.75} />
             </Link>
           </Button>
         </div>
@@ -352,7 +371,10 @@ export function ReturningUserHome({
         )}
 
         {/* Recent Flyers Section (Figma node 4219:3448) */}
-        <section aria-labelledby="recent-flyers-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="recent-flyers-heading"
+          className="flex flex-col gap-3"
+        >
           <div className="flex h-8 items-center justify-between gap-4">
             <h2
               id="recent-flyers-heading"
@@ -432,7 +454,10 @@ export function ReturningUserHome({
                             aria-label={`More actions for ${sample.title}`}
                             className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                            <MoreHorizontal
+                              className="size-4"
+                              strokeWidth={1.75}
+                            />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">
@@ -441,7 +466,10 @@ export function ReturningUserHome({
                               href={sample.href}
                               className="flex items-center gap-2 text-small"
                             >
-                              <ExternalLink className="size-4" strokeWidth={1.75} />
+                              <ExternalLink
+                                className="size-4"
+                                strokeWidth={1.75}
+                              />
                               <span>Start similar design</span>
                             </Link>
                           </DropdownMenuItem>
@@ -531,7 +559,10 @@ export function ReturningUserHome({
                             {isBusy ? (
                               <Loader2 className="size-4 animate-spin" />
                             ) : (
-                              <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                              <MoreHorizontal
+                                className="size-4"
+                                strokeWidth={1.75}
+                              />
                             )}
                           </button>
                         </DropdownMenuTrigger>
@@ -541,7 +572,10 @@ export function ReturningUserHome({
                               href={`/app/create/${flyer.id}`}
                               className="flex items-center gap-2 text-small"
                             >
-                              <ExternalLink className="size-4" strokeWidth={1.75} />
+                              <ExternalLink
+                                className="size-4"
+                                strokeWidth={1.75}
+                              />
                               <span>Open in editor</span>
                             </Link>
                           </DropdownMenuItem>
@@ -571,7 +605,10 @@ export function ReturningUserHome({
         </section>
 
         {/* Explore Templates Section (Figma node 4219:3458) */}
-        <section aria-labelledby="explore-templates-heading" className="flex flex-col gap-4">
+        <section
+          aria-labelledby="explore-templates-heading"
+          className="flex flex-col gap-4"
+        >
           <div className="flex flex-col gap-1">
             <div className="flex h-8 items-center justify-between gap-4">
               <h2
@@ -623,7 +660,10 @@ export function ReturningUserHome({
         </section>
 
         {/* Popular Designs Section (Figma node 4219:3472) */}
-        <section aria-labelledby="popular-designs-heading" className="flex flex-col gap-4">
+        <section
+          aria-labelledby="popular-designs-heading"
+          className="flex flex-col gap-4"
+        >
           <div className="flex min-h-8 items-center justify-between gap-4">
             <h2
               id="popular-designs-heading"
@@ -685,13 +725,19 @@ export function ReturningUserHome({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
                       <DropdownMenuItem asChild>
-                        <Link href={design.href} className="flex items-center gap-2 text-small">
+                        <Link
+                          href={design.href}
+                          className="flex items-center gap-2 text-small"
+                        >
                           <ExternalLink className="size-4" strokeWidth={1.75} />
                           <span>Browse templates</span>
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
-                        <Link href="/app/create" className="flex items-center gap-2 text-small">
+                        <Link
+                          href="/app/create"
+                          className="flex items-center gap-2 text-small"
+                        >
                           <Plus className="size-4" strokeWidth={1.75} />
                           <span>Create a flyer</span>
                         </Link>
