@@ -111,6 +111,7 @@ export type FlyerVersionRow = {
   theme_id: string;
   content_snapshot: FlyerContent;
   export_asset_id: string | null;
+  source_asset_hash?: string | null;
   created_at: string;
 };
 

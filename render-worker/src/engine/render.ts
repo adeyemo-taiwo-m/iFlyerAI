@@ -27,6 +27,15 @@ function renderIssue(code: string, message: string): RenderIssue {
   return { code, message, severity: "error" };
 }
 
+const DATA_IMAGE_URL_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+
+function decodeDataImageUrl(value: string): Buffer | null {
+  const match = DATA_IMAGE_URL_PATTERN.exec(value);
+  if (!match?.[1]) return null;
+  const buffer = Buffer.from(match[1], "base64");
+  return buffer.length > 0 ? buffer : null;
+}
+
 export async function renderFlyer(
   request: RenderRequest,
   options: RenderOptions = {},
@@ -75,7 +84,7 @@ export async function renderFlyer(
   }
 
   const uploadedAsset = getUploadedFlyerAsset(request.templateId);
-  if (!uploadedAsset) {
+  if (!request.assets.renderedImageUrl && !uploadedAsset) {
     return {
       ok: false,
       warnings,
@@ -85,8 +94,23 @@ export async function renderFlyer(
   }
 
   try {
-    const assetPath = join(process.cwd(), "public", "flyers-images", basename(uploadedAsset.assetPath));
-    const source = await readFile(assetPath);
+    let source: Buffer;
+    if (request.assets.renderedImageUrl) {
+      const decoded = decodeDataImageUrl(request.assets.renderedImageUrl);
+      if (!decoded) {
+        return {
+          ok: false,
+          warnings,
+          errors: [renderIssue("TEMPLATE_ASSET_UNAVAILABLE", "Rendered flyer image could not be decoded.")],
+          metrics: { durationMs: Date.now() - started, minFontSizeUsed: 0 },
+        };
+      }
+      source = decoded;
+    } else {
+      const assetPath = join(process.cwd(), "public", "flyers-images", basename(uploadedAsset!.assetPath));
+      source = await readFile(assetPath);
+    }
+
     const width = format.width * request.scale;
     const height = format.height * request.scale;
     const resized = sharp(source).resize({
@@ -111,7 +135,7 @@ export async function renderFlyer(
     return {
       ok: false,
       warnings,
-      errors: [renderIssue("TEMPLATE_ASSET_UNAVAILABLE", `${uploadedAsset.title} could not be loaded.`)],
+      errors: [renderIssue("TEMPLATE_ASSET_UNAVAILABLE", `${uploadedAsset?.title ?? "Flyer artwork"} could not be loaded.`)],
       metrics: { durationMs: Date.now() - started, minFontSizeUsed: 0 },
     };
   }

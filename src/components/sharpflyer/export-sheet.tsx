@@ -25,6 +25,7 @@ import { trackClient } from "@/lib/analytics";
 import { createPdfBlobFromImageUrl } from "@/lib/export-pdf";
 import { FORMAT_META } from "@/lib/formats";
 import { cn } from "@/lib/utils";
+import type { FlyerContent } from "@/schemas/flyer";
 import { FORMAT_SIZES, type FlyerFormat } from "@/schemas/format";
 
 type ExportFileFormat = "png" | "jpg" | "pdf";
@@ -129,7 +130,9 @@ export function ExportSheet({
   onOpenCredits,
   flyerTitle = "Your flyer",
   versionNumber = 1,
+  previewAssetId = null,
   previewImageUrl = null,
+  content,
   triggerLabel = "Export flyer",
   triggerIcon,
   triggerClassName = "w-full",
@@ -144,7 +147,9 @@ export function ExportSheet({
   onOpenCredits: () => void;
   flyerTitle?: string;
   versionNumber?: number;
+  previewAssetId?: string | null;
   previewImageUrl?: string | null;
+  content?: FlyerContent;
   triggerLabel?: string;
   triggerIcon?: React.ReactNode;
   triggerClassName?: string;
@@ -241,6 +246,10 @@ export function ExportSheet({
     }
     setError(null);
     setStage("select");
+    setExportedUrl(null);
+    setBalanceAfterExport(null);
+    setReusedExisting(false);
+    setCopiedLink(false);
     setOpen(true);
   }
 
@@ -279,6 +288,9 @@ export function ExportSheet({
         {
           fileType: selectedOption.backendFileType,
           scale: selectedOption.backendScale,
+          previewAssetId: previewAssetId ?? undefined,
+          previewImageUrl: previewImageUrl ?? undefined,
+          content,
         },
         correlationId,
       );

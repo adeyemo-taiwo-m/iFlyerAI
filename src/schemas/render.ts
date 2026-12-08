@@ -16,6 +16,7 @@ export const RenderRequestSchema = z.object({
   assets: z.object({
     logoUrl: z.string().min(1).optional(),
     productImageUrls: z.array(z.string().min(1)).max(8),
+    renderedImageUrl: z.string().min(1).optional(),
   }),
   themeId: NonBlankString.max(120),
   purpose: z.enum(["preview", "export"]),

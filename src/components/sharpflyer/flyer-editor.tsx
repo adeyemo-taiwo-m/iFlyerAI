@@ -75,6 +75,7 @@ export function FlyerEditor({
   const watchedContent = watch();
   const currentSignature = React.useMemo(() => contentSignature(watchedContent as FlyerContent), [watchedContent]);
   const [previewUrl, setPreviewUrl] = React.useState(initialPreviewUrl);
+  const [previewAssetId, setPreviewAssetId] = React.useState<string | null>(flyer.preview_asset_id);
   const [previewSignature, setPreviewSignature] = React.useState(
     initialPreviewUrl ? contentSignature(flyer.content) : null,
   );
@@ -168,6 +169,7 @@ export function FlyerEditor({
       return;
     }
     setPreviewUrl(result.value.previewUrl);
+    setPreviewAssetId(result.value.previewAssetId);
     setPreviewSignature(contentSignature(values));
     setWarnings(result.value.warnings);
   }
@@ -526,7 +528,9 @@ export function FlyerEditor({
             onBalanceChange={setCreditBalance}
             onOpenCredits={openCreditSheet}
             flyerTitle={flyer.title}
+            previewAssetId={previewAssetId}
             previewImageUrl={previewUrl}
+            content={watchedContent as FlyerContent}
           />
         </div>
       </form>

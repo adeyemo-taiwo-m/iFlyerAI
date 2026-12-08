@@ -278,6 +278,21 @@ export function getUploadedFlyerAsset(templateId: string): UploadedFlyerCatalogE
   return getUploadedFlyerTemplateEntry(templateId);
 }
 
+export function getUploadedFlyerAssetByImageSrc(
+  imageSrc: string,
+): UploadedFlyerCatalogEntry | undefined {
+  const pathOnly = imageSrc.split("?")[0]?.split("#")[0]?.trim() ?? "";
+  if (!pathOnly) return undefined;
+  let normalized = pathOnly;
+  try {
+    normalized = decodeURIComponent(pathOnly);
+  } catch {
+    return undefined;
+  }
+  if (normalized === LEGACY_BRAND_SHOWCASE.imageSrc) return LEGACY_BRAND_SHOWCASE;
+  return UPLOADED_FLYER_TEMPLATES.find((entry) => entry.imageSrc === normalized);
+}
+
 export function uploadedFlyerFormats(): FlyerFormat[] {
   return Object.keys(FORMAT_SIZES) as FlyerFormat[];
 }

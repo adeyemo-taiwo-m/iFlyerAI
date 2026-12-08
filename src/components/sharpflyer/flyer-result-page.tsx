@@ -60,6 +60,7 @@ import type { RenderIssue } from "@/types/render";
 type FlyerVersionItem = {
   id: string;
   number: number;
+  assetId: string | null;
   imageUrl: string;
   promotionText: string;
   content: FlyerContent;
@@ -91,7 +92,6 @@ const ZOOM_MIN = 50;
 const ZOOM_MAX = 150;
 const ZOOM_STEP = 10;
 const DEFAULT_CANVAS_WIDTH_PX = 408;
-const MOCK_REFINEMENT_PREVIEW_URL = "/flyers-images/Solar Energy.png";
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -146,6 +146,7 @@ export function FlyerResultPage({
   flyer,
   template,
   initialPreviewUrl,
+  initialPreviewAssetId = null,
   brand,
   brandLogoUrl,
   initialProductPhotos,
@@ -153,6 +154,7 @@ export function FlyerResultPage({
   flyer: FlyerRow;
   template: Template;
   initialPreviewUrl: string | null;
+  initialPreviewAssetId?: string | null;
   brand: BrandProfileRow | null;
   brandLogoUrl: string | null;
   initialProductPhotos: Array<{ assetId: string; url: string }>;
@@ -194,6 +196,7 @@ export function FlyerResultPage({
     {
       id: "v1",
       number: 1,
+      assetId: initialPreviewAssetId,
       imageUrl: initialCanvasUrl,
       promotionText: initialPromotion,
       content: flyer.content,
@@ -541,42 +544,45 @@ export function FlyerResultPage({
     setWarnings([]);
 
     const refinementPrompt = aiPrompt.trim();
-    let previewUrl: string;
-    let nextWarnings: RenderIssue[] = [];
-
-    if (refinementPrompt) {
-      // Mock the AI redesign until the natural-language renderer is connected.
-      await new Promise((resolve) => window.setTimeout(resolve, 850));
-      if (requestId !== generationRequestRef.current) return;
-      previewUrl = MOCK_REFINEMENT_PREVIEW_URL;
-    } else {
-      let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
-      try {
-        res = await generateFlyerPreviewAction(flyer.id, parsed.data, correlationId);
-      } catch {
-        if (requestId !== generationRequestRef.current) return;
-        setGenerating(false);
-        setPendingUpdate(null);
-        toast.error("We could not update this flyer. Try again.");
-        return;
+    let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
+    try {
+      const renderPromise = generateFlyerPreviewAction(
+        flyer.id,
+        parsed.data,
+        correlationId,
+        refinementPrompt ? { refinementPrompt } : undefined,
+      );
+      if (refinementPrompt) {
+        const [actionRes] = await Promise.all([
+          renderPromise,
+          new Promise((resolve) => window.setTimeout(resolve, 850)),
+        ]);
+        res = actionRes;
+      } else {
+        res = await renderPromise;
       }
-
+    } catch {
       if (requestId !== generationRequestRef.current) return;
-
-      if (!res.ok) {
-        setGenerating(false);
-        setPendingUpdate(null);
-        setRenderIssues(res.error.issues ?? []);
-        setWarnings(res.error.warnings ?? []);
-        toast.error(res.error.message);
-        return;
-      }
-
-      previewUrl = res.value.previewUrl;
-      nextWarnings = res.value.warnings;
+      setGenerating(false);
+      setPendingUpdate(null);
+      toast.error("We could not update this flyer. Try again.");
+      return;
     }
 
     if (requestId !== generationRequestRef.current) return;
+
+    if (!res.ok) {
+      setGenerating(false);
+      setPendingUpdate(null);
+      setRenderIssues(res.error.issues ?? []);
+      setWarnings(res.error.warnings ?? []);
+      toast.error(res.error.message);
+      return;
+    }
+
+    const previewUrl = res.value.previewUrl;
+    const previewAssetId = res.value.previewAssetId;
+    const nextWarnings = res.value.warnings;
 
     setGenerating(false);
     setPendingUpdate(null);
@@ -585,6 +591,7 @@ export function FlyerResultPage({
     const nextVersion: FlyerVersionItem = {
       id: `v${nextNumber}-${Date.now()}`,
       number: nextNumber,
+      assetId: previewAssetId,
       imageUrl: previewUrl,
       promotionText,
       content: parsed.data,
@@ -733,7 +740,7 @@ export function FlyerResultPage({
           />
           <ExportSheet
             flyerId={flyer.id}
-            format={content.format}
+            format={activeVersion.content.format}
             correlationId={correlationId}
             balance={creditBalance}
             disabled={generating || offline || blockingIssues.length > 0}
@@ -741,7 +748,9 @@ export function FlyerResultPage({
             onOpenCredits={openCreditSheet}
             flyerTitle={title}
             versionNumber={activeVersion.number}
+            previewAssetId={activeVersion.assetId}
             previewImageUrl={activeVersion.imageUrl}
+            content={activeVersion.content}
             triggerLabel="Export"
             triggerIcon={<Download className="size-4" strokeWidth={2} />}
             triggerSize="md"

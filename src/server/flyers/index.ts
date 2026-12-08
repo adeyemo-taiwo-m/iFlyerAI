@@ -1,8 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { z } from "zod";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import { extensionFromMimeType, sanitizeDownloadFilename } from "@/lib/formats";
+import {
+  getUploadedFlyerAsset,
+  getUploadedFlyerAssetByImageSrc,
+  type UploadedFlyerCatalogEntry,
+} from "@/lib/uploaded-flyer-catalog";
 import { FlyerContentSchema, type FlyerContent } from "@/schemas/flyer";
 import { FORMAT_SIZES, FormatSchema, type FlyerFormat } from "@/schemas/format";
 import { requireUser, requireVerifiedUser, type SessionUser } from "@/server/auth";
@@ -39,11 +46,19 @@ export type ExportOptions = {
   versionNumber?: number;
   fileType?: "png" | "jpg";
   scale?: 1 | 2;
+  previewAssetId?: string | null;
+  previewImageUrl?: string | null;
+  content?: FlyerContent;
+};
+
+export type PreviewRenderOptions = FlyersServiceOptions & {
+  refinementPrompt?: string;
 };
 
 export type PreviewRenderResult = {
   flyer: FlyerRow;
   previewUrl: string;
+  previewAssetId: string;
   warnings: RenderIssue[];
   metrics: {
     durationMs: number;
@@ -107,10 +122,20 @@ function ensureNonBrowser(): void {
   }
 }
 
+const MOCK_REFINEMENT_TEMPLATE_ID = "uploaded-solar-energy";
+const DOWNLOAD_ASSET_URL_PATTERN = /^\/api\/storage\/download\/([a-zA-Z0-9-]+)(?:[?#].*)?$/;
+
+type ResolvedRenderedSource = {
+  assetId: string | null;
+  hash: string;
+  dataUrl: string;
+};
+
 function stableContentSignature(
   content: FlyerContent,
   fileType: "png" | "jpg",
   scale: 1 | 2,
+  sourceAssetHash: string | null = null,
 ): string {
   const canonical = JSON.stringify({
     headline: content.headline,
@@ -129,6 +154,7 @@ function stableContentSignature(
     format: content.format,
     fileType,
     scale,
+    sourceAssetHash,
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -147,6 +173,102 @@ function resolveAssetDataUrl(
   const bytes = storageState.storedObjects.get(assetRes.value.bucket_path);
   if (!bytes) return undefined;
   return `data:${assetRes.value.mime_type};base64,${bytes.toString("base64")}`;
+}
+
+async function loadCatalogAssetDataUrl(
+  entry: UploadedFlyerCatalogEntry,
+): Promise<{ dataUrl: string; hash: string } | null> {
+  try {
+    const assetPath = join(process.cwd(), "public", "flyers-images", basename(entry.assetPath));
+    const bytes = await readFile(assetPath);
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    return {
+      dataUrl: `data:image/png;base64,${bytes.toString("base64")}`,
+      hash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function resolvePreviewAssetSource(
+  userId: string,
+  assetId: string,
+  dbState: CoreDataStoreState,
+  storageState: StorageServiceState,
+): Result<ResolvedRenderedSource | null, AppError> {
+  const repo = new CoreRepository({ role: "authenticated", userId }, dbState);
+  const assetRes = repo.getAsset(assetId);
+  if (!assetRes.ok) return assetRes;
+
+  const asset = assetRes.value;
+  if (asset.deleted_at || asset.kind !== "preview") return ok(null);
+
+  const bytes = storageState.storedObjects.get(asset.bucket_path);
+  if (!bytes) return ok(null);
+
+  return ok({
+    assetId: asset.id,
+    hash: asset.hash,
+    dataUrl: `data:${asset.mime_type};base64,${bytes.toString("base64")}`,
+  });
+}
+
+async function resolveExportRenderedSource(input: {
+  userId: string;
+  flyer: FlyerRow;
+  previewAssetId?: string | null;
+  previewImageUrl?: string | null;
+  dbState: CoreDataStoreState;
+  storageState: StorageServiceState;
+}): Promise<Result<ResolvedRenderedSource | null, AppError>> {
+  const { userId, flyer, previewAssetId, previewImageUrl, dbState, storageState } = input;
+
+  if (previewAssetId) {
+    const res = resolvePreviewAssetSource(userId, previewAssetId, dbState, storageState);
+    if (!res.ok) {
+      if (res.error.code === "FORBIDDEN") return res;
+    } else if (res.value) {
+      return ok(res.value);
+    }
+  }
+
+  if (previewImageUrl) {
+    const downloadMatch = DOWNLOAD_ASSET_URL_PATTERN.exec(previewImageUrl.trim());
+    if (downloadMatch?.[1]) {
+      const res = resolvePreviewAssetSource(userId, downloadMatch[1], dbState, storageState);
+      if (!res.ok) {
+        if (res.error.code === "FORBIDDEN") return res;
+      } else if (res.value) {
+        return ok(res.value);
+      }
+    } else {
+      const catalogEntry = getUploadedFlyerAssetByImageSrc(previewImageUrl);
+      if (catalogEntry) {
+        const templateEntry = getUploadedFlyerAsset(flyer.template_id);
+        if (templateEntry && catalogEntry.id === templateEntry.id) {
+          return ok(null);
+        }
+        const loaded = await loadCatalogAssetDataUrl(catalogEntry);
+        if (loaded) {
+          return ok({
+            assetId: null,
+            hash: loaded.hash,
+            dataUrl: loaded.dataUrl,
+          });
+        }
+      }
+    }
+  }
+
+  if (flyer.preview_asset_id) {
+    const res = resolvePreviewAssetSource(userId, flyer.preview_asset_id, dbState, storageState);
+    if (res.ok && res.value) {
+      return ok(res.value);
+    }
+  }
+
+  return ok(null);
 }
 
 const exportLocks = new Map<string, Promise<void>>();
@@ -266,6 +388,7 @@ export async function getFlyerDraft(
       flyer: FlyerRow;
       template: Template;
       previewUrl: string | null;
+      previewAssetId: string | null;
     },
     AppError
   >
@@ -289,9 +412,15 @@ export async function getFlyerDraft(
   if (!templateRes.ok) return templateRes;
 
   let previewUrl: string | null = null;
+  let previewAssetId: string | null = null;
   if (flyer.preview_asset_id) {
+    const assetRes = repo.getAsset(flyer.preview_asset_id);
+    if (assetRes.ok && !assetRes.value.deleted_at && assetRes.value.kind === "preview") {
+      previewAssetId = assetRes.value.id;
+    }
     const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, {
       dbState: state,
+      expiresInSeconds: 1800,
     });
     if (signed.ok) {
       previewUrl = signed.value.url;
@@ -302,6 +431,7 @@ export async function getFlyerDraft(
     flyer,
     template: templateRes.value.template,
     previewUrl,
+    previewAssetId,
   });
 }
 
@@ -398,7 +528,7 @@ export async function renameFlyer(
 export async function requestPreviewRender(
   flyerId: string,
   rawContent: unknown,
-  options: FlyersServiceOptions = {},
+  options: PreviewRenderOptions = {},
 ): Promise<
   Result<
     PreviewRenderResult,
@@ -422,6 +552,26 @@ export async function requestPreviewRender(
     .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
     .filter((u): u is string => Boolean(u));
 
+  let renderedImageUrl: string | undefined;
+  if (options.refinementPrompt?.trim()) {
+    // Mock the AI redesign on the server so the refined artwork is persisted and exported.
+    const refinementEntry = getUploadedFlyerAsset(MOCK_REFINEMENT_TEMPLATE_ID);
+    if (refinementEntry) {
+      const loaded = await loadCatalogAssetDataUrl(refinementEntry);
+      renderedImageUrl = loaded?.dataUrl;
+    }
+  } else if (flyer.preview_asset_id) {
+    const existingPreview = resolvePreviewAssetSource(
+      userId,
+      flyer.preview_asset_id,
+      state,
+      storageState,
+    );
+    if (existingPreview.ok && existingPreview.value) {
+      renderedImageUrl = existingPreview.value.dataUrl;
+    }
+  }
+
   const renderRes = await renderClient.render({
     jobId,
     correlationId,
@@ -433,6 +583,7 @@ export async function requestPreviewRender(
     assets: {
       logoUrl,
       productImageUrls,
+      ...(renderedImageUrl ? { renderedImageUrl } : {}),
     },
     themeId: flyer.content.themeId,
     purpose: "preview",
@@ -472,12 +623,14 @@ export async function requestPreviewRender(
 
   const signedRes = createSignedDownloadUrl(userId, assetRes.value.id, {
     dbState: state,
+    expiresInSeconds: 1800,
   });
   if (!signedRes.ok) return signedRes;
 
   return ok({
     flyer: updatedFlyerRes.value,
     previewUrl: signedRes.value.url,
+    previewAssetId: assetRes.value.id,
     warnings: renderRes.value.warnings,
     metrics: renderRes.value.metrics,
   });
@@ -554,7 +707,7 @@ export async function exportFlyer(
     }
 
     // 2. Validate content server-side
-    const parsedContent = FlyerContentSchema.safeParse(flyer.content);
+    const parsedContent = FlyerContentSchema.safeParse(normalizedOptions.content ?? flyer.content);
     if (!parsedContent.success) {
       return err(
         createAppError(
@@ -565,8 +718,21 @@ export async function exportFlyer(
     }
     const content = parsedContent.data;
 
-    // Check if an already-exported version has the exact same content snapshot, fileType, and scale
-    const requestedSignature = stableContentSignature(content, fileType, scale);
+    // Resolve the last rendered preview source so exports match the rendered version instead of the initial template.
+    const renderedSourceRes = await resolveExportRenderedSource({
+      userId,
+      flyer,
+      previewAssetId: normalizedOptions.previewAssetId,
+      previewImageUrl: normalizedOptions.previewImageUrl,
+      dbState: state,
+      storageState,
+    });
+    if (!renderedSourceRes.ok) return renderedSourceRes;
+    const renderedSource = renderedSourceRes.value;
+    const sourceAssetHash = renderedSource?.hash ?? null;
+
+    // Check if an already-exported version has the exact same content snapshot, source artwork, fileType, and scale
+    const requestedSignature = stableContentSignature(content, fileType, scale, sourceAssetHash);
     const matchingExisting = existingVersions.find((v) => {
       if (!v.export_asset_id) return false;
       const assetRes = serviceRepo.getAsset(v.export_asset_id);
@@ -575,7 +741,12 @@ export async function exportFlyer(
       const expectedWidth = FORMAT_SIZES[v.format].width * scale;
       if (assetRes.value.width !== expectedWidth) return false;
       return (
-        stableContentSignature(v.content_snapshot, existingFileType, scale) === requestedSignature
+        stableContentSignature(
+          v.content_snapshot,
+          existingFileType,
+          scale,
+          v.source_asset_hash ?? null,
+        ) === requestedSignature
       );
     });
 
@@ -627,6 +798,7 @@ export async function exportFlyer(
       theme_id: content.themeId,
       content_snapshot: content,
       export_asset_id: null,
+      source_asset_hash: sourceAssetHash,
     });
 
     if (!versionRes.ok) {
@@ -655,6 +827,7 @@ export async function exportFlyer(
       assets: {
         logoUrl,
         productImageUrls,
+        ...(renderedSource?.dataUrl ? { renderedImageUrl: renderedSource.dataUrl } : {}),
       },
       themeId: content.themeId,
       purpose: "export",
@@ -712,7 +885,7 @@ export async function exportFlyer(
 
     const updatedFlyerRes = userRepo.updateFlyer(flyer.id, {
       status: "exported",
-      preview_asset_id: flyer.preview_asset_id ?? assetRes.value.id,
+      preview_asset_id: renderedSource?.assetId ?? flyer.preview_asset_id ?? assetRes.value.id,
     });
     const finalFlyer = updatedFlyerRes.ok ? updatedFlyerRes.value : flyer;
 

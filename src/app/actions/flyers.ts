@@ -152,13 +152,17 @@ export async function generateFlyerPreviewAction(
   flyerId: string,
   content: unknown,
   correlationId?: string,
+  options?: { refinementPrompt?: string },
 ): Promise<
   Result<
     PreviewRenderResult,
     AppError & { warnings?: RenderIssue[]; issues?: RenderIssue[] }
   >
 > {
-  return requestPreviewRender(flyerId, content, { correlationId });
+  return requestPreviewRender(flyerId, content, {
+    correlationId,
+    refinementPrompt: options?.refinementPrompt,
+  });
 }
 
 /**

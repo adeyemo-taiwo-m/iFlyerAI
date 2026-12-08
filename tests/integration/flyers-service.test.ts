@@ -9,8 +9,8 @@ import {
 import { createAppError } from "@/lib/errors";
 import { getBalance } from "@/server/credits";
 import { createCoreDataStoreState } from "@/server/db/client";
-import { createStorageServiceState } from "@/server/storage";
-import type { RenderClient, RenderResponse } from "@/server/render/client";
+import { createStorageServiceState, resolveSignedDownload } from "@/server/storage";
+import { LocalRenderClient, type RenderClient, type RenderResponse } from "@/server/render/client";
 import { err, ok } from "@/types/result";
 import type { SessionUser } from "@/server/auth";
 
@@ -161,6 +161,130 @@ describe("Phase 4 flyer vertical slice", () => {
     expect(renamed.ok).toBe(true);
     if (renamed.ok) {
       expect(renamed.value.title).toBe("Weekend Skincare Flash Sales Flyer");
+    }
+  });
+
+  it("exports the last rendered version instead of the initial imported template", async () => {
+    const localRender = new LocalRenderClient();
+    const created = await createDraftFromTemplate(
+      { templateId: "uploaded-quickbite", format: "ig_post", themeId: "uploaded-default" },
+      { sessionUser: USER, state, storageState },
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Export V1 (initial imported flyer)
+    const initialExport = await exportFlyer(
+      created.value.id,
+      { fileType: "png", scale: 1 },
+      { sessionUser: USER, state, storageState, renderClient: localRender },
+    );
+    expect(initialExport.ok).toBe(true);
+    if (!initialExport.ok) return;
+
+    const initialParsed = new URL(`http://localhost${initialExport.value.downloadUrl}`);
+    const initialAssetId = initialParsed.pathname.split("/").pop() ?? "";
+    const initialDownload = resolveSignedDownload(
+      initialAssetId,
+      initialParsed.searchParams.get("expires"),
+      initialParsed.searchParams.get("sig"),
+      { dbState: state, storageState },
+    );
+    expect(initialDownload.ok).toBe(true);
+    if (!initialDownload.ok) return;
+
+    // Render V2 via AI refinement without changing structured text content
+    const refinedPreview = await requestPreviewRender(created.value.id, created.value.content, {
+      sessionUser: USER,
+      state,
+      storageState,
+      renderClient: localRender,
+      refinementPrompt: "Bigger headline",
+    });
+    expect(refinedPreview.ok).toBe(true);
+    if (!refinedPreview.ok) return;
+
+    const previewParsed = new URL(`http://localhost${refinedPreview.value.previewUrl}`);
+    const previewAssetId = previewParsed.pathname.split("/").pop() ?? "";
+    const previewDownload = resolveSignedDownload(
+      previewAssetId,
+      previewParsed.searchParams.get("expires"),
+      previewParsed.searchParams.get("sig"),
+      { dbState: state, storageState },
+    );
+    expect(previewDownload.ok).toBe(true);
+    if (!previewDownload.ok) return;
+    expect(previewDownload.value.bytes.equals(initialDownload.value.bytes)).toBe(false);
+
+    // Export again after rendering V2 — must export V2, not reuse or re-render V1
+    const refinedExport = await exportFlyer(
+      created.value.id,
+      { fileType: "png", scale: 1, previewAssetId: refinedPreview.value.previewAssetId },
+      { sessionUser: USER, state, storageState, renderClient: localRender },
+    );
+    expect(refinedExport.ok).toBe(true);
+    if (!refinedExport.ok) return;
+    expect(refinedExport.value.reusedExisting).toBe(false);
+
+    const refinedExportParsed = new URL(`http://localhost${refinedExport.value.downloadUrl}`);
+    const refinedExportAssetId = refinedExportParsed.pathname.split("/").pop() ?? "";
+    const refinedExportDownload = resolveSignedDownload(
+      refinedExportAssetId,
+      refinedExportParsed.searchParams.get("expires"),
+      refinedExportParsed.searchParams.get("sig"),
+      { dbState: state, storageState },
+    );
+    expect(refinedExportDownload.ok).toBe(true);
+    if (!refinedExportDownload.ok) return;
+
+    expect(refinedExportDownload.value.bytes.equals(initialDownload.value.bytes)).toBe(false);
+    expect(refinedExportDownload.value.bytes.equals(previewDownload.value.bytes)).toBe(true);
+
+    // Re-exporting the same V2 version should reuse V2 for free
+    const repeatRefinedExport = await exportFlyer(
+      created.value.id,
+      { fileType: "png", scale: 1, previewAssetId: refinedPreview.value.previewAssetId },
+      { sessionUser: USER, state, storageState, renderClient: localRender },
+    );
+    expect(repeatRefinedExport.ok).toBe(true);
+    if (repeatRefinedExport.ok) {
+      expect(repeatRefinedExport.value.reusedExisting).toBe(true);
+      expect(repeatRefinedExport.value.version.id).toBe(refinedExport.value.version.id);
+    }
+  });
+
+  it("rejects exporting with another user's preview asset ID", async () => {
+    const otherUser: SessionUser = {
+      id: "22222222-2222-4222-8222-222222222222",
+      email: "other@solar.ng",
+      emailVerified: true,
+    };
+
+    const userDraft = await createDraft();
+    const otherDraft = await createDraftFromTemplate(
+      { templateId: "uploaded-quickbite", format: "ig_post", themeId: "uploaded-default" },
+      { sessionUser: otherUser, state, storageState },
+    );
+    expect(otherDraft.ok).toBe(true);
+    if (!otherDraft.ok) return;
+
+    const otherPreview = await requestPreviewRender(otherDraft.value.id, otherDraft.value.content, {
+      sessionUser: otherUser,
+      state,
+      storageState,
+      renderClient: renderClient(),
+    });
+    expect(otherPreview.ok).toBe(true);
+    if (!otherPreview.ok) return;
+
+    const forbiddenExport = await exportFlyer(
+      userDraft.id,
+      { fileType: "png", scale: 1, previewAssetId: otherPreview.value.previewAssetId },
+      { sessionUser: USER, state, storageState, renderClient: renderClient() },
+    );
+    expect(forbiddenExport.ok).toBe(false);
+    if (!forbiddenExport.ok) {
+      expect(forbiddenExport.error.code).toBe("FORBIDDEN");
     }
   });
 });

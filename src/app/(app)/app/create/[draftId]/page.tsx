@@ -17,7 +17,7 @@ export default async function FlyerEditorPage({
   ]);
   if (!draftRes.ok) notFound();
 
-  const { flyer, template, previewUrl } = draftRes.value;
+  const { flyer, template, previewUrl, previewAssetId } = draftRes.value;
   const brand = accountRes.ok ? accountRes.value.brand : null;
   const userId = flyer.user_id;
 
@@ -40,6 +40,7 @@ export default async function FlyerEditorPage({
       flyer={flyer}
       template={template}
       initialPreviewUrl={previewUrl}
+      initialPreviewAssetId={previewAssetId}
       brand={brand}
       brandLogoUrl={brandLogoUrl}
       initialProductPhotos={initialProductPhotos}
