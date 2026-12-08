@@ -12,12 +12,19 @@ import {
 } from "lucide-react";
 
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
+import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
+import { TemplatePickerModal } from "@/components/sharpflyer/template-picker-modal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  createUploadedFlyerTemplate,
+  UPLOADED_FLYER_TEMPLATES,
+} from "@/lib/uploaded-flyer-catalog";
 import { cn } from "@/lib/utils";
+import type { FlyerFormat } from "@/schemas/format";
+import type { TemplateSummary } from "@/server/templates";
 
 type InspirationCard = {
   title: string;
@@ -54,21 +61,65 @@ const INSPIRATION_CARDS: InspirationCard[] = [
   },
 ];
 
-export function CreateFlyerPage() {
+const FALLBACK_TEMPLATES: TemplateSummary[] = UPLOADED_FLYER_TEMPLATES.map((entry) => {
+  const template = createUploadedFlyerTemplate(entry);
+  return {
+    id: template.meta.id,
+    version: template.meta.version,
+    title: template.meta.title,
+    category: template.meta.category,
+    tags: template.meta.tags,
+    style: template.meta.style,
+    formats: Object.keys(template.formats) as FlyerFormat[],
+    palettes: template.palettes,
+    license: template.meta.license,
+    definitionHash: `uploaded:${template.meta.id}@${template.meta.version}`,
+    imageSrc: encodeURI(entry.imageSrc),
+  };
+});
+
+export function CreateFlyerPage({
+  templates,
+}: {
+  templates?: TemplateSummary[];
+}) {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const catalogTemplates = templates && templates.length > 0 ? templates : FALLBACK_TEMPLATES;
+  const [inspirationCards, setInspirationCards] =
+    React.useState<InspirationCard[]>(INSPIRATION_CARDS);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState(INSPIRATION_CARDS[0]!.templateId);
+  const [templatePickerOpen, setTemplatePickerOpen] = React.useState(false);
   const [description, setDescription] = React.useState("");
   const [applyBrandKit, setApplyBrandKit] = React.useState(true);
   const [photos, setPhotos] = React.useState<PhotoAttachment[]>([]);
   const [photoName, setPhotoName] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [creationLoadingOpen, setCreationLoadingOpen] = React.useState(false);
+  const [creationPhase, setCreationPhase] = React.useState<"creating" | "opening">("creating");
   const creationRequestRef = React.useRef(0);
   const [error, setError] = React.useState<string | null>(null);
 
   function selectCard(card: InspirationCard) {
     setSelectedTemplateId(card.templateId);
+  }
+
+  function handleSelectTemplateFromModal(template: TemplateSummary) {
+    setSelectedTemplateId(template.id);
+    setInspirationCards((current) => {
+      if (current.some((card) => card.templateId === template.id)) {
+        return current;
+      }
+      return [
+        {
+          title: template.title,
+          image: template.imageSrc,
+          alt: `${template.title} inspiration`,
+          templateId: template.id,
+        },
+        ...current,
+      ];
+    });
   }
 
   function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -90,6 +141,7 @@ export function CreateFlyerPage() {
   const cancelCreation = React.useCallback(() => {
     creationRequestRef.current += 1;
     setCreationLoadingOpen(false);
+    setCreationPhase("creating");
     setSubmitting(false);
   }, []);
 
@@ -100,6 +152,7 @@ export function CreateFlyerPage() {
     const requestId = ++creationRequestRef.current;
     setSubmitting(true);
     setError(null);
+    setCreationPhase("creating");
     setCreationLoadingOpen(true);
 
     try {
@@ -113,17 +166,19 @@ export function CreateFlyerPage() {
       ]);
 
       if (requestId !== creationRequestRef.current) return;
-      setCreationLoadingOpen(false);
       if (!result.ok) {
+        setCreationLoadingOpen(false);
         setError(result.error.message);
         setSubmitting(false);
         return;
       }
 
+      setCreationPhase("opening");
       router.push(`/app/create/${result.value.draftId}`);
     } catch {
       if (requestId !== creationRequestRef.current) return;
       setCreationLoadingOpen(false);
+      setCreationPhase("creating");
       setError("We could not start this flyer. Try again.");
       setSubmitting(false);
     }
@@ -148,29 +203,35 @@ export function CreateFlyerPage() {
           </h2>
 
           <div className="mt-2 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4">
-            {INSPIRATION_CARDS.map((card) => {
+            {inspirationCards.map((card) => {
               const selected = selectedTemplateId === card.templateId;
 
               return (
                 <button
-                  key={card.title}
+                  key={card.templateId}
                   type="button"
                   aria-pressed={selected}
                   onClick={() => selectCard(card)}
                   className={cn(
                     "group flex shrink-0 flex-col gap-2 text-left outline-none transition-[background-color,border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring",
                     selected
-                      ? "w-[196px] rounded-[16px] border-2 border-brand bg-info-tint p-2"
+                      ? "w-[196px] rounded-[20px] border-2 border-brand bg-info-tint p-2"
                       : "w-[176px] rounded-[12px] border-2 border-transparent p-0",
                   )}
                 >
-                  <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-[12px] bg-surface transition-shadow duration-150 group-hover:shadow-2">
+                  <span
+                    className={cn(
+                      "relative block aspect-[4/5] w-full overflow-hidden bg-surface transition-shadow duration-150 group-hover:shadow-2",
+                      selected ? "rounded-[10px]" : "rounded-[12px]",
+                    )}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={card.image}
                       alt={card.alt}
                       className={cn(
-                        "h-full w-full object-cover",
+                        "h-full w-full object-cover content-image-edge",
+                        selected ? "rounded-[10px]" : "rounded-[12px]",
                         card.templateId === "uploaded-brand-showcase" && "hue-rotate-[100deg] saturate-75",
                       )}
                     />
@@ -182,7 +243,7 @@ export function CreateFlyerPage() {
                   </span>
                   <span className="flex items-center justify-between gap-2 px-1 pb-1">
                     <span className="truncate text-[15px] font-medium text-foreground">{card.title}</span>
-                    <MoreHorizontal className="size-4 shrink-0 text-foreground" aria-hidden="true" />
+                    <MoreHorizontal className="size-4 shrink-0 text-foreground" strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                   </span>
                 </button>
               );
@@ -190,11 +251,11 @@ export function CreateFlyerPage() {
 
             <button
               type="button"
-              onClick={() => router.push("/app/templates")}
+              onClick={() => setTemplatePickerOpen(true)}
               className="flex h-[262px] w-[132px] shrink-0 flex-col items-center justify-center gap-5 rounded-[12px] border border-dashed border-border-strong bg-info-tint px-0 text-center outline-none transition-colors hover:bg-nav-active focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex size-10 items-center justify-center rounded-full text-foreground">
-                <Plus className="size-8" strokeWidth={1.5} />
+                <Plus className="size-8" strokeWidth={1.5} absoluteStrokeWidth />
               </span>
               <span className="whitespace-nowrap text-[16px] text-foreground">More templates</span>
             </button>
@@ -297,9 +358,18 @@ export function CreateFlyerPage() {
         </Button>
       </form>
 
+      <TemplatePickerModal
+        open={templatePickerOpen}
+        onOpenChange={setTemplatePickerOpen}
+        templates={catalogTemplates}
+        selectedTemplateId={selectedTemplateId}
+        onSelectTemplate={handleSelectTemplateFromModal}
+      />
+
       <FlyerCreationLoading
         open={creationLoadingOpen}
         onCancel={cancelCreation}
+        phase={creationPhase}
         previewDimensions={{ width: 1080, height: 1350 }}
       />
     </div>

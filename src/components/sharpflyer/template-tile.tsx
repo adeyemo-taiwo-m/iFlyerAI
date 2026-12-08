@@ -46,12 +46,22 @@ export function TemplateTile({
               <span>Preview design</span>
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href={detailHref} className="flex items-center gap-2 text-small">
-              <Plus className="size-4" strokeWidth={1.75} />
+          {onSelect ? (
+            <DropdownMenuItem
+              onSelect={() => onSelect(template)}
+              className="flex items-center gap-2 text-small"
+            >
+              <Plus className="size-4" strokeWidth={2} absoluteStrokeWidth />
               <span>Use this design</span>
-            </Link>
-          </DropdownMenuItem>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem asChild>
+              <Link href={detailHref} className="flex items-center gap-2 text-small">
+                <Plus className="size-4" strokeWidth={2} absoluteStrokeWidth />
+                <span>Use this design</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
         </>
       }
     />
