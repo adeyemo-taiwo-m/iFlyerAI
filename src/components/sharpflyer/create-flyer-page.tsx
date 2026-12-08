@@ -1,21 +1,32 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Check,
+  ExternalLink,
   ImagePlus,
+  LayoutGrid,
   Loader2,
   MoreHorizontal,
   Palette,
   Plus,
   Sparkles,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
 import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { TemplatePickerModal } from "@/components/sharpflyer/template-picker-modal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -85,6 +96,7 @@ export function CreateFlyerPage({
 }) {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const inspirationStripRef = React.useRef<HTMLDivElement>(null);
   const catalogTemplates = templates && templates.length > 0 ? templates : FALLBACK_TEMPLATES;
   const [inspirationCards, setInspirationCards] =
     React.useState<InspirationCard[]>(INSPIRATION_CARDS);
@@ -107,19 +119,19 @@ export function CreateFlyerPage({
   function handleSelectTemplateFromModal(template: TemplateSummary) {
     setSelectedTemplateId(template.id);
     setInspirationCards((current) => {
-      if (current.some((card) => card.templateId === template.id)) {
-        return current;
-      }
-      return [
-        {
-          title: template.title,
-          image: template.imageSrc,
-          alt: `${template.title} inspiration`,
-          templateId: template.id,
-        },
-        ...current,
-      ];
+      const existing = current.find((card) => card.templateId === template.id);
+      const nextCard: InspirationCard = existing ?? {
+        title: template.title,
+        image: template.imageSrc,
+        alt: `${template.title} inspiration`,
+        templateId: template.id,
+      };
+      return [nextCard, ...current.filter((card) => card.templateId !== template.id)];
     });
+    window.requestAnimationFrame(() => {
+      inspirationStripRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+    });
+    toast.success(`Using "${template.title}" as inspiration`);
   }
 
   function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -202,26 +214,30 @@ export function CreateFlyerPage({
             1. Pick a design for inspiration
           </h2>
 
-          <div className="mt-2 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4">
+          <div
+            ref={inspirationStripRef}
+            className="mt-2 flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4"
+          >
             {inspirationCards.map((card) => {
               const selected = selectedTemplateId === card.templateId;
 
               return (
-                <button
+                <article
                   key={card.templateId}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => selectCard(card)}
                   className={cn(
-                    "group flex shrink-0 flex-col gap-2 text-left outline-none transition-[background-color,border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring",
+                    "group flex shrink-0 flex-col gap-2 text-left transition-[background-color,border-color,box-shadow]",
                     selected
                       ? "w-[196px] rounded-[20px] border-2 border-brand bg-info-tint p-2"
                       : "w-[176px] rounded-[12px] border-2 border-transparent p-0",
                   )}
                 >
-                  <span
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`Select ${card.title}`}
+                    onClick={() => selectCard(card)}
                     className={cn(
-                      "relative block aspect-[4/5] w-full overflow-hidden bg-surface transition-shadow duration-150 group-hover:shadow-2",
+                      "relative block aspect-[4/5] w-full overflow-hidden bg-surface outline-none transition-shadow duration-150 group-hover:shadow-2 focus-visible:ring-2 focus-visible:ring-ring",
                       selected ? "rounded-[10px]" : "rounded-[12px]",
                     )}
                   >
@@ -236,16 +252,70 @@ export function CreateFlyerPage({
                       )}
                     />
                     {selected && (
-                      <span className="absolute right-2.5 top-2.5 flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground">
-                        <span className="text-[14px] leading-none">✓</span>
+                      <span
+                        aria-label="Selected inspiration design"
+                        className="absolute right-2.5 top-2.5 flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-1"
+                      >
+                        <Check
+                          className="size-3.5"
+                          strokeWidth={2.5}
+                          absoluteStrokeWidth
+                          aria-hidden="true"
+                        />
                       </span>
                     )}
-                  </span>
-                  <span className="flex items-center justify-between gap-2 px-1 pb-1">
-                    <span className="truncate text-[15px] font-medium text-foreground">{card.title}</span>
-                    <MoreHorizontal className="size-4 shrink-0 text-foreground" strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-                  </span>
-                </button>
+                  </button>
+                  <div className="flex items-center justify-between gap-1.5 px-1 pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => selectCard(card)}
+                      className="min-w-0 flex-1 truncate text-left text-[15px] font-medium text-foreground outline-none transition-colors hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {card.title}
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`More actions for ${card.title}`}
+                          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground opacity-75 transition-[background-color,opacity] hover:bg-background/80 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <MoreHorizontal
+                            className="size-4"
+                            strokeWidth={2}
+                            absoluteStrokeWidth
+                          />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={`/app/templates/${card.templateId}`}
+                            className="flex items-center gap-2 text-small"
+                          >
+                            <ExternalLink
+                              className="size-4"
+                              strokeWidth={2}
+                              absoluteStrokeWidth
+                            />
+                            <span>View design details</span>
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => setTemplatePickerOpen(true)}
+                          className="flex items-center gap-2 text-small"
+                        >
+                          <LayoutGrid
+                            className="size-4"
+                            strokeWidth={2}
+                            absoluteStrokeWidth
+                          />
+                          <span>Browse all templates</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </article>
               );
             })}
 
