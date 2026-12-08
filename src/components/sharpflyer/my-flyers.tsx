@@ -69,6 +69,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   FORMAT_OPTIONS,
   formatFlyerDate,
   formatFlyerLabel,
@@ -530,7 +536,8 @@ export function MyFlyers({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-5 pb-16 pt-6 md:px-8 lg:px-10 lg:pt-8">
+    <TooltipProvider>
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-5 pb-16 pt-6 md:px-8 lg:px-10 lg:pt-8">
       {/* Page Header */}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1.5">
@@ -819,16 +826,21 @@ export function MyFlyers({
 
                       <TableCell className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setPreviewFlyer(flyer)}
-                            className="hidden sm:inline-flex"
-                          >
-                            <Eye className="size-4" strokeWidth={1.75} />
-                            Preview
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => setPreviewFlyer(flyer)}
+                                aria-label={`Preview ${flyer.title}`}
+                                className="hidden sm:inline-flex"
+                              >
+                                <Eye className="size-4" strokeWidth={1.75} />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Preview</TooltipContent>
+                          </Tooltip>
 
                           {flyer.hasExport ? (
                             <Button
@@ -850,17 +862,22 @@ export function MyFlyers({
                               <span>Download</span>
                             </Button>
                           ) : (
-                            <Button
-                              asChild
-                              variant="secondary"
-                              size="sm"
-                              className="min-h-10 sm:min-h-9"
-                            >
-                              <Link href={editorHref}>
-                                <ExternalLink className="size-4" strokeWidth={1.75} />
-                                <span>Continue</span>
-                              </Link>
-                            </Button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  asChild
+                                  variant="secondary"
+                                  size="icon-sm"
+                                  className="min-h-10 sm:min-h-9"
+                                  aria-label={`Continue editing ${flyer.title}`}
+                                >
+                                  <Link href={editorHref}>
+                                    <ExternalLink className="size-4" strokeWidth={1.75} />
+                                  </Link>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Continue editing</TooltipContent>
+                            </Tooltip>
                           )}
 
                           <DropdownMenu>
@@ -1207,6 +1224,7 @@ export function MyFlyers({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
