@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 type FlyerCreationLoadingProps = {
   open: boolean;
   onCancel: () => void;
+  phase?: "creating" | "opening";
   brandName?: string | null;
   format?: FlyerFormat;
   previewDimensions?: { width: number; height: number };
@@ -28,14 +29,17 @@ function formatDimensions(dimensions: { width: number; height: number }): string
 export function FlyerCreationLoading({
   open,
   onCancel,
+  phase = "creating",
   brandName,
   format,
   previewDimensions,
 }: FlyerCreationLoadingProps) {
   const [activeStep, setActiveStep] = React.useState(1);
+  const opening = phase === "opening";
 
   React.useEffect(() => {
     if (!open) return;
+    if (opening) return;
 
     const reset = window.setTimeout(() => setActiveStep(1), 0);
     const secondStep = window.setTimeout(() => setActiveStep(2), 850);
@@ -46,7 +50,7 @@ export function FlyerCreationLoading({
       window.clearTimeout(secondStep);
       window.clearTimeout(thirdStep);
     };
-  }, [open]);
+  }, [open, opening]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -63,11 +67,17 @@ export function FlyerCreationLoading({
 
   const dimensions = previewDimensions ?? (format ? FORMAT_SIZES[format] : DEFAULT_PREVIEW_DIMENSIONS);
   const brandLabel = brandName?.trim() ? `${brandName.trim()} ` : "";
-  const steps: CreationStep[] = [
-    { label: "Analyzing template layout...", status: activeStep > 1 ? "complete" : "active" },
-    { label: `Applying ${brandLabel}Brand Kit...`, status: activeStep > 2 ? "complete" : activeStep === 2 ? "active" : "pending" },
-    { label: "Generating flyer copy & visuals...", status: activeStep === 3 ? "active" : "pending" },
-  ];
+  const steps: CreationStep[] = opening
+    ? [
+        { label: "Analyzing template layout...", status: "complete" },
+        { label: `Applying ${brandLabel}Brand Kit...`, status: "complete" },
+        { label: "Opening your flyer editor...", status: "active" },
+      ]
+    : [
+        { label: "Analyzing template layout...", status: activeStep > 1 ? "complete" : "active" },
+        { label: `Applying ${brandLabel}Brand Kit...`, status: activeStep > 2 ? "complete" : activeStep === 2 ? "active" : "pending" },
+        { label: "Generating flyer copy & visuals...", status: activeStep === 3 ? "active" : "pending" },
+      ];
 
   return (
     <div
@@ -93,10 +103,12 @@ export function FlyerCreationLoading({
 
         <div className="mt-8 text-center sm:mt-9">
           <h2 id="flyer-creation-title" className="text-[28px] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground sm:text-[32px]">
-            Creating your flyer...
+            {opening ? "Opening your editor..." : "Creating your flyer..."}
           </h2>
           <p className="mx-auto mt-3 max-w-[560px] text-[16px] leading-[1.5] text-muted-foreground sm:text-[18px]">
-            Blending your template style, details, and Brand Kit. Usually takes 5–10 seconds
+            {opening
+              ? "Your flyer is ready. Taking you to the editor now."
+              : "Blending your template style, details, and Brand Kit. Usually takes 5–10 seconds"}
           </p>
         </div>
 
@@ -131,13 +143,24 @@ export function FlyerCreationLoading({
             <Info className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span>Generating drafts is free • Credits are only used when you export</span>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex h-12 shrink-0 items-center justify-center rounded-full border border-border-strong bg-background px-7 text-[16px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--button-color-focus)]"
-          >
-            Cancel
-          </button>
+          {opening ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-7 text-[16px] font-medium text-brand-foreground opacity-100"
+            >
+              <Loader2 className="size-4 animate-spin" />
+              Opening editor...
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex h-12 shrink-0 items-center justify-center rounded-full border border-border-strong bg-background px-7 text-[16px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--button-color-focus)]"
+            >
+              Cancel
+            </button>
+          )}
         </div>
       </div>
     </div>
