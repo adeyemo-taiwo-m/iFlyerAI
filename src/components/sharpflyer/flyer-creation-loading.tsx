@@ -55,12 +55,18 @@ export function FlyerCreationLoading({
   React.useEffect(() => {
     if (!open) return;
 
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") onCancel();
     }
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [onCancel, open]);
 
   if (!open) return null;
@@ -81,56 +87,81 @@ export function FlyerCreationLoading({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/25 px-4 py-4 backdrop-blur-[7px] sm:px-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4 backdrop-blur-[6px]"
       role="presentation"
     >
       <div
         aria-labelledby="flyer-creation-title"
         aria-modal="true"
-        className="my-auto w-full max-w-[820px] rounded-[28px] bg-background p-5 shadow-[0_24px_80px_rgb(0_0_0/0.22)] sm:p-8 md:p-9"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-[440px] overflow-y-auto overscroll-contain rounded-[28px] border border-transparent bg-background p-4 text-foreground shadow-4"
         role="dialog"
       >
-        <div className="rounded-[20px] bg-[#eef6ff] px-4 py-8 sm:px-5 sm:py-9">
-          <div className="mx-auto flex aspect-[4/5] w-[min(100%,294px)] items-center justify-center overflow-hidden rounded-[18px] border border-[#b8d5f2] bg-[linear-gradient(145deg,#9ccaff_0%,#dcecff_64%,#abd4ff_100%)] shadow-[0_8px_24px_rgb(55_119_191/0.1)]">
-            <Sparkles className="size-20 text-[#2f72ec] drop-shadow-[0_8px_14px_rgb(47_114_236/0.2)] sm:size-24" strokeWidth={1.3} aria-hidden="true" />
+        <div className="flex flex-col items-center rounded-[12px] bg-brand-tint px-4 py-4">
+          <div className="flex aspect-[4/5] w-[68px] items-center justify-center overflow-hidden rounded-[10px] border border-blue-200/80 bg-[linear-gradient(145deg,#9ccaff_0%,#dcecff_64%,#abd4ff_100%)] shadow-[0_6px_16px_rgb(55_119_191/0.14)] dark:border-blue-400/25 dark:bg-[linear-gradient(145deg,#1d4ed8_0%,#1e3a8a_64%,#172554_100%)]">
+            <Sparkles
+              className="size-8 text-brand motion-safe:animate-pulse dark:text-blue-200"
+              strokeWidth={1.6}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
           </div>
 
-          <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-[#cfd5dc] bg-background px-4 py-2 text-[14px] text-foreground shadow-[0_2px_8px_rgb(0_0_0/0.04)]">
-            <ImageIcon className="size-[18px] text-muted-foreground" strokeWidth={1.8} aria-hidden="true" />
-            <span>Draft v1 • {formatDimensions(dimensions)}</span>
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1 text-[12px] font-medium leading-[1.2] text-foreground shadow-1">
+            <ImageIcon
+              className="size-3.5 shrink-0 text-muted-foreground"
+              strokeWidth={1.75}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">Draft v1 • {formatDimensions(dimensions)}</span>
           </div>
         </div>
 
-        <div className="mt-8 text-center sm:mt-9">
-          <h2 id="flyer-creation-title" className="text-[28px] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground sm:text-[32px]">
+        <div className="mt-4 px-1 text-center">
+          <h2
+            id="flyer-creation-title"
+            className="text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] text-foreground"
+          >
             {opening ? "Opening your editor..." : "Creating your flyer..."}
           </h2>
-          <p className="mx-auto mt-3 max-w-[560px] text-[16px] leading-[1.5] text-muted-foreground sm:text-[18px]">
+          <p className="mx-auto mt-1 max-w-[360px] text-[13.5px] leading-[1.45] text-muted-foreground">
             {opening
               ? "Your flyer is ready. Taking you to the editor now."
-              : "Blending your template style, details, and Brand Kit. Usually takes 5–10 seconds"}
+              : "Blending your template style, details, and Brand Kit. Usually takes 5–10 seconds."}
           </p>
         </div>
 
-        <div className="mt-8 rounded-[20px] border border-border bg-background p-4 sm:mt-9 sm:p-5" aria-live="polite">
-          <div className="flex flex-col gap-2">
+        <div
+          className="mt-4 rounded-[14px] border border-border bg-background p-1.5"
+          aria-live="polite"
+        >
+          <div className="flex flex-col gap-1">
             {steps.map((step) => (
               <div
                 key={step.label}
                 className={cn(
-                  "flex min-h-12 items-center gap-4 rounded-[16px] px-4 text-[16px] transition-colors duration-300",
-                  step.status === "active" && "bg-[#eef6ff] text-foreground",
-                  step.status === "complete" ? "text-foreground" : "text-muted-foreground",
+                  "flex min-h-9 items-center gap-3 rounded-[8px] px-3 py-1.5 text-[13.5px] leading-[1.35] transition-colors duration-200",
+                  step.status === "active" && "bg-brand-tint font-medium text-foreground",
+                  step.status === "complete" && "text-foreground",
+                  step.status === "pending" && "text-muted-foreground",
                 )}
               >
-                <span className="flex size-7 shrink-0 items-center justify-center" aria-hidden="true">
+                <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
                   {step.status === "complete" && (
-                    <span className="flex size-7 items-center justify-center rounded-full bg-[#2f72ec] text-white">
-                      <Check className="size-4" strokeWidth={2.5} />
+                    <span className="flex size-5 items-center justify-center rounded-full bg-brand text-brand-foreground">
+                      <Check className="size-3" strokeWidth={2.5} absoluteStrokeWidth />
                     </span>
                   )}
-                  {step.status === "active" && <Loader2 className="size-7 animate-spin text-[#2f72ec]" strokeWidth={1.8} />}
-                  {step.status === "pending" && <span className="size-7 rounded-full border-2 border-[#a7adb5]" />}
+                  {step.status === "active" && (
+                    <Loader2
+                      className="size-5 animate-spin text-brand"
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                    />
+                  )}
+                  {step.status === "pending" && (
+                    <span className="size-5 rounded-full border-[1.5px] border-[var(--border-strong)]" />
+                  )}
                 </span>
                 <span className={cn(step.status === "complete" && "font-medium")}>{step.label}</span>
               </div>
@@ -138,25 +169,31 @@ export function FlyerCreationLoading({
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col-reverse gap-4 sm:mt-9 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-h-12 items-center justify-center gap-3 rounded-full bg-surface px-5 py-3 text-center text-[14px] text-muted-foreground sm:justify-start sm:px-6">
-            <Info className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+        <div className="mt-3.5 flex flex-col gap-3">
+          <div className="flex items-center justify-center gap-1.5 rounded-[10px] bg-surface px-3 py-2 text-center text-[12px] leading-[1.35] text-muted-foreground">
+            <Info
+              className="size-3.5 shrink-0"
+              strokeWidth={1.75}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
             <span>Generating drafts is free • Credits are only used when you export</span>
           </div>
+
           {opening ? (
             <button
               type="button"
               disabled
-              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-7 text-[16px] font-medium text-brand-foreground opacity-100"
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-[14px] font-medium text-brand-foreground opacity-100"
             >
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin" strokeWidth={2} absoluteStrokeWidth />
               Opening editor...
             </button>
           ) : (
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex h-12 shrink-0 items-center justify-center rounded-full border border-border-strong bg-background px-7 text-[16px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--button-color-focus)]"
+              className="inline-flex h-10 w-full items-center justify-center rounded-full border border-[var(--border-strong)] bg-background px-5 text-[14px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--button-color-focus)]"
             >
               Cancel
             </button>

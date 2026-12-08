@@ -26,7 +26,7 @@ test("sign in, choose a template, generate a preview, refresh, and export", asyn
 
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(page.getByText("Balance after export")).toBeVisible();
+  await expect(page.getByText("Remaining Balance")).toBeVisible();
   await page.getByRole("button", { name: "Export flyer" }).click();
-  await expect(page.getByRole("heading", { name: "Flyer exported" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Your flyer is ready!" })).toBeVisible({ timeout: 30_000 });
 });

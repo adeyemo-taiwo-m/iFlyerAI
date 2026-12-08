@@ -525,6 +525,8 @@ export function FlyerEditor({
             disabled={!hasCurrentPreview || blockingIssues.length > 0 || generating || offline}
             onBalanceChange={setCreditBalance}
             onOpenCredits={openCreditSheet}
+            flyerTitle={flyer.title}
+            previewImageUrl={previewUrl}
           />
         </div>
       </form>

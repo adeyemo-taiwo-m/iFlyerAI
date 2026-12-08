@@ -739,6 +739,9 @@ export function FlyerResultPage({
             disabled={generating || offline || blockingIssues.length > 0}
             onBalanceChange={setCreditBalance}
             onOpenCredits={openCreditSheet}
+            flyerTitle={title}
+            versionNumber={activeVersion.number}
+            previewImageUrl={activeVersion.imageUrl}
             triggerLabel="Export"
             triggerIcon={<Download className="size-4" strokeWidth={2} />}
             triggerSize="md"
