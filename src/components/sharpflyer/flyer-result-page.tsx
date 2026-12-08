@@ -11,6 +11,7 @@ import {
   Check,
   CircleAlert,
   Download,
+  ImagePlus,
   Loader2,
   Minus,
   Palette,
@@ -61,7 +62,8 @@ type FlyerVersionItem = {
   number: number;
   imageUrl: string;
   promotionText: string;
-  promptNote?: string;
+  content: FlyerContent;
+  applyBrandKit: boolean;
 };
 
 type ResultPhotoItem = {
@@ -84,39 +86,6 @@ const ZOOM_MIN = 50;
 const ZOOM_MAX = 150;
 const ZOOM_STEP = 10;
 const DEFAULT_CANVAS_WIDTH_PX = 408;
-
-const DEFAULT_DEMO_PHOTOS: ResultPhotoItem[] = [
-  {
-    id: "demo-perfume-bottle",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Perfume bottle product photo",
-    objectPosition: "45% 66%",
-  },
-  {
-    id: "demo-perfume-collection",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Perfume collection product photo",
-    objectPosition: "64% 69%",
-  },
-  {
-    id: "demo-accessories",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Accessories product photo",
-    objectPosition: "48% 78%",
-  },
-  {
-    id: "demo-watch-fragrance",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Watch and fragrance product photo",
-    objectPosition: "66% 78%",
-  },
-  {
-    id: "demo-sunglasses",
-    src: "/flyers-images/brand-flyer.png",
-    alt: "Sunglasses product photo",
-    objectPosition: "39% 78%",
-  },
-];
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -163,6 +132,10 @@ function localStorageKey(flyerId: string): string {
   return `sharpflyer:draft:${flyerId}`;
 }
 
+function buildPreviewSignature(content: FlyerContent, promotionText: string, applyBrandKit: boolean): string {
+  return JSON.stringify({ content, promotionText, applyBrandKit });
+}
+
 export function FlyerResultPage({
   flyer,
   template,
@@ -196,6 +169,7 @@ export function FlyerResultPage({
     0,
     PROMOTION_MAX_LENGTH,
   );
+  const initialApplyBrandKit = Boolean(brand && flyer.content.businessName === brand.business_name);
 
   const [title, setTitle] = React.useState(flyer.title);
   const [editingTitle, setEditingTitle] = React.useState(false);
@@ -204,9 +178,9 @@ export function FlyerResultPage({
 
   const [content, setContent] = React.useState<FlyerContent>(flyer.content);
   const [promotionText, setPromotionText] = React.useState(initialPromotion);
-  const [aiPrompt, setAiPrompt] = React.useState("");
-  const [applyBrandKit, setApplyBrandKit] = React.useState(
-    Boolean(brand ? flyer.content.businessName === brand.business_name : true),
+  const [applyBrandKit, setApplyBrandKit] = React.useState(initialApplyBrandKit);
+  const [lastGeneratedSignature, setLastGeneratedSignature] = React.useState(() =>
+    buildPreviewSignature(flyer.content, initialPromotion, initialApplyBrandKit),
   );
 
   const [versions, setVersions] = React.useState<FlyerVersionItem[]>(() => [
@@ -215,6 +189,8 @@ export function FlyerResultPage({
       number: 1,
       imageUrl: initialCanvasUrl,
       promotionText: initialPromotion,
+      content: flyer.content,
+      applyBrandKit: initialApplyBrandKit,
     },
   ]);
   const [activeVersionId, setActiveVersionId] = React.useState("v1");
@@ -229,7 +205,7 @@ export function FlyerResultPage({
         alt: `Product photo ${idx + 1}`,
       }));
     }
-    return DEFAULT_DEMO_PHOTOS;
+    return [];
   });
 
   const [templateDialogOpen, setTemplateDialogOpen] = React.useState(false);
@@ -253,8 +229,14 @@ export function FlyerResultPage({
     [activeVersionId, versions],
   );
 
-  const brandName = brand?.business_name?.trim() || content.businessName || "Glow Studio";
-  const brandSwatches = React.useMemo(() => buildBrandSwatches(brand), [brand]);
+  const brandName = brand?.business_name?.trim() || content.businessName || "Your business";
+  const brandSwatches = React.useMemo(() => (brand ? buildBrandSwatches(brand) : []), [brand]);
+  const previewSignature = React.useMemo(
+    () => buildPreviewSignature(content, promotionText, applyBrandKit),
+    [applyBrandKit, content, promotionText],
+  );
+  const hasPreviewChanges = previewSignature !== lastGeneratedSignature;
+  const hasUploadingPhotos = photos.some((photo) => photo.uploading);
   const blockingIssues = renderIssues.filter((issue) => issue.severity === "error");
 
   const templateChoices = React.useMemo(() => {
@@ -374,20 +356,6 @@ export function FlyerResultPage({
     }));
   }
 
-  function handleQuickRefinement(chip: string) {
-    setAiPrompt((current) => {
-      const trimmed = current.trim();
-      if (!trimmed) return chip;
-      if (trimmed.toLowerCase().includes(chip.toLowerCase())) {
-        return trimmed
-          .split(/\s*,\s*/)
-          .filter((part) => part.toLowerCase() !== chip.toLowerCase())
-          .join(", ");
-      }
-      return `${trimmed}, ${chip}`;
-    });
-  }
-
   function handleToggleBrandKit(checked: boolean) {
     setApplyBrandKit(checked);
     if (!brand) return;
@@ -430,9 +398,8 @@ export function FlyerResultPage({
       const localUrl = URL.createObjectURL(file);
 
       setPhotos((previous) => {
-        const cleaned = previous.every((item) => item.id.startsWith("demo-")) ? [] : previous;
         return [
-          ...cleaned,
+          ...previous,
           { id: tempId, src: localUrl, alt: file.name, uploading: true },
         ];
       });
@@ -524,7 +491,7 @@ export function FlyerResultPage({
 
   async function handleUpdateFlyer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (generating || offline) return;
+    if (generating || offline || hasUploadingPhotos || !hasPreviewChanges) return;
 
     const nextContent: FlyerContent = {
       ...content,
@@ -544,11 +511,14 @@ export function FlyerResultPage({
     setRenderIssues([]);
     setWarnings([]);
 
-    const res = await generateFlyerPreviewAction(
-      flyer.id,
-      parsed.data,
-      correlationId,
-    );
+    let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
+    try {
+      res = await generateFlyerPreviewAction(flyer.id, parsed.data, correlationId);
+    } catch {
+      setGenerating(false);
+      toast.error("We could not update this flyer. Try again.");
+      return;
+    }
 
     setGenerating(false);
 
@@ -565,20 +535,26 @@ export function FlyerResultPage({
       number: nextNumber,
       imageUrl: res.value.previewUrl,
       promotionText,
-      promptNote: aiPrompt.trim() || undefined,
+      content: parsed.data,
+      applyBrandKit,
     };
 
     setContent(parsed.data);
     setVersions((previous) => [...previous, nextVersion]);
     setActiveVersionId(nextVersion.id);
     setWarnings(res.value.warnings);
-    setAiPrompt("");
+    setLastGeneratedSignature(buildPreviewSignature(parsed.data, promotionText, applyBrandKit));
     toast.success(`Flyer updated to V${nextNumber}`);
   }
 
   function handleSelectVersion(version: FlyerVersionItem) {
     setActiveVersionId(version.id);
+    setContent(version.content);
     setPromotionText(version.promotionText);
+    setApplyBrandKit(version.applyBrandKit);
+    setLastGeneratedSignature(buildPreviewSignature(version.content, version.promotionText, version.applyBrandKit));
+    setWarnings([]);
+    setRenderIssues([]);
   }
 
   function adjustZoom(delta: number) {
@@ -663,6 +639,15 @@ export function FlyerResultPage({
                 className="hidden shrink-0 text-caption text-muted-foreground xl:inline"
               >
                 {autoSaveStatus === "saving" ? "Saving…" : "Saved"}
+              </span>
+            )}
+            {hasPreviewChanges && (
+              <span
+                data-testid="preview-status"
+                aria-live="polite"
+                className="hidden shrink-0 text-caption font-medium text-warning-text md:inline"
+              >
+                Preview not updated
               </span>
             )}
           </div>
@@ -833,49 +818,55 @@ export function FlyerResultPage({
           >
             {/* Panel Heading */}
             <div>
-              <h1 className="text-[22px] font-semibold leading-[1.25] tracking-[-0.015em] text-foreground">
-                Refine your flyer
-              </h1>
+              <div className="flex items-start justify-between gap-3">
+                <h1 className="text-[22px] font-semibold leading-[1.25] tracking-[-0.015em] text-foreground">
+                  Refine your flyer
+                </h1>
+                <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                  Draft
+                </span>
+              </div>
               <p className="mt-1 text-[14px] leading-[1.45] text-muted-foreground">
-                Tell the AI what to change, or edit the details below.
+                Edit the details below, then update the preview when you are ready.
               </p>
             </div>
 
             {/* AI Prompt Input & Quick Suggestion Chips */}
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2.5 rounded-[16px] border border-border/70 bg-surface/60 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[13px] font-semibold text-foreground">AI refinements</span>
+                <span className="rounded-full bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                  Coming soon
+                </span>
+              </div>
+              <p className="text-[12px] leading-[1.45] text-muted-foreground">
+                Natural-language layout changes are not available for uploaded designs yet. Use the editable fields below for now.
+              </p>
               <div className="relative">
                 <Sparkles
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
                 <input
                   id="ai-refinement-prompt"
                   type="text"
-                  aria-label="Tell the AI what to change"
-                  value={aiPrompt}
-                  onChange={(event) => setAiPrompt(event.target.value)}
+                  aria-label="AI refinements coming soon"
+                  disabled
                   maxLength={300}
-                  placeholder="Make the 30% OFF headline larger..."
-                  className="h-11 w-full rounded-[14px] border border-border bg-background pl-10 pr-4 text-[14px] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-[var(--input-border-active)] focus:ring-2 focus:ring-[var(--color-primary-200)]"
+                  placeholder="AI refinements will be available soon"
+                  className="h-11 w-full rounded-[14px] border border-border bg-background pl-10 pr-4 text-[14px] text-muted-foreground outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed disabled:opacity-75"
                 />
               </div>
 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quick refinement suggestions">
                 {QUICK_REFINEMENTS.map((chip) => {
-                  const active = aiPrompt.toLowerCase().includes(chip.toLowerCase());
                   return (
                     <button
                       key={chip}
                       type="button"
-                      aria-pressed={active}
-                      onClick={() => handleQuickRefinement(chip)}
-                      className={cn(
-                        "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "bg-info-tint text-brand ring-1 ring-[var(--color-primary-200)]"
-                          : "bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-                      )}
+                      disabled
+                      className="rounded-full bg-background px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground/70 outline-none disabled:cursor-not-allowed disabled:opacity-75"
                     >
                       {chip}
                     </button>
@@ -970,9 +961,12 @@ export function FlyerResultPage({
                       </div>
                     ))
                   ) : (
-                    <span className="text-caption text-muted-foreground">
-                      No product photos added yet
-                    </span>
+                    <div className="flex min-w-0 items-center gap-2 text-caption text-muted-foreground">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-dashed border-border-strong bg-surface">
+                        <ImagePlus className="size-4" aria-hidden="true" />
+                      </span>
+                      <span className="leading-[1.35]">Add a product photo to personalize this flyer.</span>
+                    </div>
                   )}
                 </div>
 
@@ -1020,15 +1014,17 @@ export function FlyerResultPage({
                   </span>
                 </Link>
 
-                <div className="flex items-center gap-1.5" aria-label="Brand palette colors">
-                  {brandSwatches.map((swatch, index) => (
-                    <span
-                      key={`${swatch}-${index}`}
-                      className="size-[18px] rounded-full ring-1 ring-black/10"
-                      style={{ backgroundColor: swatch }}
-                    />
-                  ))}
-                </div>
+                {applyBrandKit && brandSwatches.length > 0 && (
+                  <div className="flex items-center gap-1.5" aria-label="Brand palette colors">
+                    {brandSwatches.map((swatch, index) => (
+                      <span
+                        key={`${swatch}-${index}`}
+                        className="size-[18px] rounded-full ring-1 ring-black/10"
+                        style={{ backgroundColor: swatch }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between gap-3 rounded-[16px] border border-[var(--color-primary-200)] bg-info-tint px-4 py-3.5">
@@ -1040,17 +1036,20 @@ export function FlyerResultPage({
                   />
                   <div className="min-w-0">
                     <p className="text-[14px] font-medium leading-[1.3] text-foreground">
-                      Apply Brand Kit
+                      {brand ? "Use saved Brand Kit" : "Set up a Brand Kit"}
                     </p>
                     <p className="mt-0.5 text-[11px] leading-[1.35] text-muted-foreground">
-                      Auto-fill your business name, logo, brand colors, and contact info
+                      {brand
+                        ? "Your saved contact details stay accurate; toggle your saved logo on or off."
+                        : "Save your logo and contact details once, then reuse them on every flyer."}
                     </p>
                   </div>
                 </div>
                 <Switch
-                  checked={applyBrandKit}
+                  checked={Boolean(brand && applyBrandKit)}
                   onCheckedChange={handleToggleBrandKit}
-                  aria-label="Apply Brand Kit"
+                  aria-label={brand ? "Use saved Brand Kit" : "Set up a Brand Kit"}
+                  disabled={!brand || generating}
                 />
               </div>
             </div>
@@ -1062,21 +1061,32 @@ export function FlyerResultPage({
                 variant="brand"
                 size="lg"
                 className="h-12 w-full rounded-full text-[15px] font-medium"
-                disabled={generating || offline}
+                disabled={generating || offline || hasUploadingPhotos || !hasPreviewChanges}
+                aria-describedby="update-flyer-hint"
               >
                 {generating ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Sparkles className="size-4" strokeWidth={1.8} />
                 )}
-                <span>{generating ? "Updating flyer…" : "Update flyer"}</span>
-              </Button>
-              <p className="text-center text-[12px] text-muted-foreground">
-                Free to regenerate
-                <span aria-hidden="true" className="mx-1.5 opacity-60">
-                  •
+                <span>
+                  {generating
+                    ? "Updating flyer…"
+                    : offline
+                      ? "Reconnect to update"
+                      : hasUploadingPhotos
+                        ? "Finish photo upload"
+                        : "Update flyer"}
                 </span>
-                1 credit used when exporting
+              </Button>
+              <p id="update-flyer-hint" className="text-center text-[12px] text-muted-foreground">
+                {offline
+                  ? "Reconnect to regenerate or export your flyer."
+                  : hasUploadingPhotos
+                    ? "Wait for the photo upload to finish before updating."
+                    : !hasPreviewChanges
+                      ? "Make an edit to enable preview updates."
+                      : "Preview updates are free · 1 credit is used when exporting."}
               </p>
             </div>
           </form>
