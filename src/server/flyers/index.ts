@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { createAppError, type AppError } from "@/lib/errors";
+import { extensionFromMimeType, sanitizeDownloadFilename } from "@/lib/formats";
 import { FlyerContentSchema, type FlyerContent } from "@/schemas/flyer";
 import { FORMAT_SIZES, FormatSchema, type FlyerFormat } from "@/schemas/format";
 import { requireUser, requireVerifiedUser, type SessionUser } from "@/server/auth";
@@ -63,6 +64,28 @@ export type ExportFlyerResult = {
 export type FlyerListItem = FlyerRow & {
   previewUrl: string | null;
   downloadUrl: string | null;
+};
+
+export type FlyerLibraryItem = {
+  id: string;
+  title: string;
+  headline: string;
+  businessName: string;
+  template_id: string;
+  format: FlyerFormat;
+  status: FlyerRow["status"];
+  created_at: string;
+  updated_at: string;
+  previewUrl: string | null;
+  hasExport: boolean;
+  exportCount: number;
+  latestExportExt: "png" | "jpg" | "webp" | "svg" | null;
+};
+
+export type FlyerDownloadLink = {
+  downloadUrl: string;
+  filename: string;
+  expiresAtMs: number;
 };
 
 const createDraftSchema = z.object({
@@ -746,6 +769,136 @@ export async function listUserFlyers(
     items.push({ ...flyer, previewUrl, downloadUrl });
   }
   return ok(items);
+}
+
+/**
+ * Returns a slim, client-safe library representation of the user's flyers without
+ * shipping full `content` JSON blobs or pre-signing short-lived export download URLs.
+ */
+export async function listUserFlyerLibrary(
+  options: FlyersServiceOptions = {},
+): Promise<Result<FlyerLibraryItem[], AppError>> {
+  ensureNonBrowser();
+  const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
+  if (!authRes.ok) return authRes;
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
+  const userId = authRes.value.user.id;
+  const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const flyersRes = repo.listFlyers(userId);
+  if (!flyersRes.ok) return flyersRes;
+
+  // Group exported versions in a single pass to avoid per-flyer lookups.
+  const exportsByFlyerId = new Map<string, { count: number; latestVersion: number; latestAssetId: string }>();
+  for (const version of state.flyerVersions.values()) {
+    if (version.user_id !== userId || !version.export_asset_id) continue;
+    const current = exportsByFlyerId.get(version.flyer_id);
+    if (!current) {
+      exportsByFlyerId.set(version.flyer_id, {
+        count: 1,
+        latestVersion: version.version_number,
+        latestAssetId: version.export_asset_id,
+      });
+    } else {
+      current.count += 1;
+      if (version.version_number >= current.latestVersion) {
+        current.latestVersion = version.version_number;
+        current.latestAssetId = version.export_asset_id;
+      }
+    }
+  }
+
+  const items: FlyerLibraryItem[] = flyersRes.value.map((flyer) => {
+    let previewUrl: string | null = null;
+    if (flyer.preview_asset_id) {
+      const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, {
+        dbState: state,
+        expiresInSeconds: 1800,
+      });
+      if (signed.ok) previewUrl = signed.value.url;
+    }
+
+    const exportSummary = exportsByFlyerId.get(flyer.id);
+    let latestExportExt: FlyerLibraryItem["latestExportExt"] = null;
+    if (exportSummary) {
+      const assetRes = repo.getAsset(exportSummary.latestAssetId);
+      if (assetRes.ok && !assetRes.value.deleted_at) {
+        latestExportExt = extensionFromMimeType(assetRes.value.mime_type);
+      }
+    }
+
+    return {
+      id: flyer.id,
+      title: flyer.title,
+      headline: flyer.content.headline ?? "",
+      businessName: flyer.content.businessName ?? "",
+      template_id: flyer.template_id,
+      format: flyer.format,
+      status: flyer.status,
+      created_at: flyer.created_at,
+      updated_at: flyer.updated_at,
+      previewUrl,
+      hasExport: Boolean(exportSummary && latestExportExt),
+      exportCount: exportSummary?.count ?? 0,
+      latestExportExt,
+    };
+  });
+
+  return ok(items);
+}
+
+/**
+ * Generates a fresh short-lived signed attachment download URL for a flyer's latest export.
+ */
+export async function getFlyerDownloadLink(
+  flyerId: string,
+  options: FlyersServiceOptions = {},
+): Promise<Result<FlyerDownloadLink, AppError>> {
+  ensureNonBrowser();
+  const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
+  if (!authRes.ok) return authRes;
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
+  const userId = authRes.value.user.id;
+  const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const flyerRes = repo.getFlyer(flyerId);
+  if (!flyerRes.ok) return flyerRes;
+
+  const versionsRes = repo.listFlyerVersions(flyerId);
+  if (!versionsRes.ok) return versionsRes;
+
+  const latestExport = [...versionsRes.value]
+    .reverse()
+    .find((version) => Boolean(version.export_asset_id));
+  if (!latestExport?.export_asset_id) {
+    return err(
+      createAppError(
+        "NOT_FOUND",
+        "This flyer has not been exported yet. Open it in the editor to export.",
+      ),
+    );
+  }
+
+  const assetRes = repo.getAsset(latestExport.export_asset_id);
+  if (!assetRes.ok || assetRes.value.deleted_at) {
+    return err(createAppError("NOT_FOUND", "The exported file is no longer available."));
+  }
+
+  const signed = createSignedDownloadUrl(userId, latestExport.export_asset_id, {
+    dbState: state,
+    expiresInSeconds: 300,
+  });
+  if (!signed.ok) return signed;
+
+  const ext = extensionFromMimeType(assetRes.value.mime_type);
+  const filename = sanitizeDownloadFilename(flyerRes.value.title, ext);
+  const downloadUrl = `${signed.value.url}&download=1&filename=${encodeURIComponent(filename)}`;
+
+  return ok({
+    downloadUrl,
+    filename,
+    expiresAtMs: signed.value.expiresAtMs,
+  });
 }
 
 export async function duplicateFlyer(

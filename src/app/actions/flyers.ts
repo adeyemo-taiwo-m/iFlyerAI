@@ -23,12 +23,14 @@ import {
   deleteFlyer,
   duplicateFlyer,
   exportFlyer,
+  getFlyerDownloadLink,
   listUserFlyers,
   renameFlyer,
   requestPreviewRender,
   saveDraft,
   type ExportFlyerResult,
   type ExportOptions,
+  type FlyerDownloadLink,
   type PreviewRenderResult,
 } from "@/server/flyers";
 import type { AssetRow, FlyerRow } from "@/types/database";
@@ -182,6 +184,12 @@ export async function deleteFlyerAction(flyerId: string): Promise<Result<true, A
 
 export async function listUserFlyersAction(): Promise<Result<FlyerListItem[], AppError>> {
   return listUserFlyers();
+}
+
+export async function getFlyerDownloadUrlAction(
+  flyerId: string,
+): Promise<Result<FlyerDownloadLink, AppError>> {
+  return getFlyerDownloadLink(flyerId);
 }
 
 /**
