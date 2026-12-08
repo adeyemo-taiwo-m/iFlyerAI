@@ -13,7 +13,6 @@ import {
   Image as ImageIcon,
   Link2,
   Loader2,
-  Share2,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -164,13 +163,10 @@ export function ExportSheet({
   const [reusedExisting, setReusedExisting] = React.useState(false);
   const [downloadingPdf, setDownloadingPdf] = React.useState(false);
   const [copiedLink, setCopiedLink] = React.useState(false);
-  const [shareLinkUrl, setShareLinkUrl] = React.useState<string | null>(null);
-  const [shareLinkCopied, setShareLinkCopied] = React.useState(false);
 
   const runIdRef = React.useRef(0);
   const timersRef = React.useRef<number[]>([]);
   const copyTimerRef = React.useRef<number | undefined>(undefined);
-  const shareCopyTimerRef = React.useRef<number | undefined>(undefined);
 
   const selectedOption =
     EXPORT_FORMAT_OPTIONS.find((item) => item.id === selectedFormat) ?? EXPORT_FORMAT_OPTIONS[0]!;
@@ -189,10 +185,6 @@ export function ExportSheet({
     if (copyTimerRef.current !== undefined) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = undefined;
-    }
-    if (shareCopyTimerRef.current !== undefined) {
-      window.clearTimeout(shareCopyTimerRef.current);
-      shareCopyTimerRef.current = undefined;
     }
   }, []);
 
@@ -221,8 +213,6 @@ export function ExportSheet({
     setBalanceAfterExport(null);
     setReusedExisting(false);
     setCopiedLink(false);
-    setShareLinkUrl(null);
-    setShareLinkCopied(false);
   }, [clearScheduledTimers, stage]);
 
   React.useEffect(() => {
@@ -373,45 +363,6 @@ export function ExportSheet({
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-  }
-
-  async function copyPageShareUrl(pageUrl: string) {
-    const copied = await copyTextToClipboard(pageUrl);
-    if (!copied) {
-      toast.error("Select and copy the page link below.");
-      return;
-    }
-    setShareLinkCopied(true);
-    toast.success("Page link copied!");
-    trackClient("flyer_shared", { format, method: "page_link" }, correlationId);
-
-    if (shareCopyTimerRef.current !== undefined) {
-      window.clearTimeout(shareCopyTimerRef.current);
-    }
-    shareCopyTimerRef.current = window.setTimeout(() => {
-      setShareLinkCopied(false);
-      shareCopyTimerRef.current = undefined;
-    }, 2_600);
-  }
-
-  async function handleShare() {
-    const pageUrl = new URL(`/app/create/${flyerId}`, window.location.origin).toString();
-
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: flyerTitle, url: pageUrl });
-        trackClient("flyer_shared", { format, method: "url" }, correlationId);
-        return;
-      } catch (shareError) {
-        if (shareError instanceof DOMException && shareError.name === "AbortError") {
-          return;
-        }
-        // Fall through to showing & copying the page link when native share is unavailable.
-      }
-    }
-
-    setShareLinkUrl(pageUrl);
-    await copyPageShareUrl(pageUrl);
   }
 
   async function handleCopyLink() {
@@ -1012,20 +963,7 @@ export function ExportSheet({
                     {downloadingPdf ? "Preparing PDF..." : "Download flyer"}
                   </Button>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      className={cn(
-                        "inline-flex h-10 items-center justify-center gap-2 rounded-full border px-4 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        shareLinkUrl
-                          ? "border-brand bg-brand-tint text-brand hover:bg-brand-tint"
-                          : "border-border bg-surface/80 text-foreground hover:bg-surface",
-                      )}
-                    >
-                      <Share2 className="size-4" strokeWidth={1.75} absoluteStrokeWidth />
-                      Share
-                    </button>
+                  <div className="grid grid-cols-1 gap-2.5">
                     <button
                       type="button"
                       onClick={handleCopyLink}
@@ -1044,36 +982,6 @@ export function ExportSheet({
                       {copiedLink ? "Link copied!" : "Copy link"}
                     </button>
                   </div>
-
-                  {shareLinkUrl && (
-                    <div className="flex items-center gap-2 rounded-[14px] border border-border bg-surface/70 p-1.5 pl-3">
-                      <input
-                        type="text"
-                        readOnly
-                        aria-label="Flyer page share link"
-                        value={shareLinkUrl}
-                        onFocus={(event) => event.currentTarget.select()}
-                        className="min-w-0 flex-1 truncate rounded-none border-0 bg-transparent text-[12px] text-foreground outline-none focus:bg-transparent"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void copyPageShareUrl(shareLinkUrl)}
-                        className={cn(
-                          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          shareLinkCopied
-                            ? "bg-brand text-brand-foreground"
-                            : "bg-background text-foreground shadow-1 hover:bg-surface-2",
-                        )}
-                      >
-                        {shareLinkCopied ? (
-                          <Check className="size-3.5" strokeWidth={2.25} absoluteStrokeWidth />
-                        ) : (
-                          <Link2 className="size-3.5" strokeWidth={1.75} absoluteStrokeWidth />
-                        )}
-                        {shareLinkCopied ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             )}

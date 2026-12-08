@@ -843,24 +843,29 @@ export function MyFlyers({
                           </Tooltip>
 
                           {flyer.hasExport ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={isDownloading}
-                              onClick={() => void handleDownload(flyer)}
-                              className="min-h-10 sm:min-h-9"
-                            >
-                              {isDownloading ? (
-                                <Loader2
-                                  className="size-4 animate-spin"
-                                  strokeWidth={1.75}
-                                />
-                              ) : (
-                                <Download className="size-4" strokeWidth={1.75} />
-                              )}
-                              <span>Download</span>
-                            </Button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="icon-sm"
+                                  disabled={isDownloading}
+                                  onClick={() => void handleDownload(flyer)}
+                                  aria-label={`Download ${flyer.title}`}
+                                  className="min-h-10 sm:min-h-9"
+                                >
+                                  {isDownloading ? (
+                                    <Loader2
+                                      className="size-4 animate-spin"
+                                      strokeWidth={1.75}
+                                    />
+                                  ) : (
+                                    <Download className="size-4" strokeWidth={1.75} />
+                                  )}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Download</TooltipContent>
+                            </Tooltip>
                           ) : (
                             <Tooltip>
                               <TooltipTrigger asChild>
