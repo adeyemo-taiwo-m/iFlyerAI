@@ -86,7 +86,7 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               loading="lazy"
               decoding="async"
-              className="h-full w-full rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className="h-full w-full rounded-[16px] object-contain content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
             />
           ) : (
             <Image
@@ -94,7 +94,7 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               fill
               sizes={sizes}
-              className="rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className="rounded-[16px] object-contain content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
             />
           )}
         </Link>
