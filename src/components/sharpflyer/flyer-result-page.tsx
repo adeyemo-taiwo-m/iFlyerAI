@@ -75,13 +75,18 @@ type ResultPhotoItem = {
   uploading?: boolean;
 };
 
+type PendingUpdate = {
+  versionNumber: number;
+  prompt: string;
+};
+
 const QUICK_REFINEMENTS = [
   "Bigger headline",
   "Darker Background",
   "More minimal",
 ] as const;
 
-const PROMOTION_MAX_LENGTH = 500;
+const PROMOTION_MAX_LENGTH = 100;
 const ZOOM_MIN = 50;
 const ZOOM_MAX = 150;
 const ZOOM_STEP = 10;
@@ -178,6 +183,7 @@ export function FlyerResultPage({
 
   const [content, setContent] = React.useState<FlyerContent>(flyer.content);
   const [promotionText, setPromotionText] = React.useState(initialPromotion);
+  const [aiPrompt, setAiPrompt] = React.useState("");
   const [applyBrandKit, setApplyBrandKit] = React.useState(initialApplyBrandKit);
   const [lastGeneratedSignature, setLastGeneratedSignature] = React.useState(() =>
     buildPreviewSignature(flyer.content, initialPromotion, initialApplyBrandKit),
@@ -211,6 +217,7 @@ export function FlyerResultPage({
   const [templateDialogOpen, setTemplateDialogOpen] = React.useState(false);
   const [switchingTemplateId, setSwitchingTemplateId] = React.useState<string | null>(null);
   const [generating, setGenerating] = React.useState(false);
+  const [pendingUpdate, setPendingUpdate] = React.useState<PendingUpdate | null>(null);
   const [warnings, setWarnings] = React.useState<RenderIssue[]>([]);
   const [renderIssues, setRenderIssues] = React.useState<RenderIssue[]>([]);
   const [offline, setOffline] = React.useState(
@@ -221,6 +228,7 @@ export function FlyerResultPage({
   const titleInputRef = React.useRef<HTMLInputElement>(null);
   const hydratedRef = React.useRef(false);
   const saveTimerRef = React.useRef<number | undefined>(undefined);
+  const generationRequestRef = React.useRef(0);
   const reactId = React.useId();
   const correlationId = `ui-${flyer.id}-${reactId.replaceAll(":", "")}`;
 
@@ -377,6 +385,20 @@ export function FlyerResultPage({
     });
   }
 
+  function handleQuickRefinement(chip: string) {
+    setAiPrompt((current) => {
+      const trimmed = current.trim();
+      if (!trimmed) return chip;
+      if (trimmed.toLowerCase().includes(chip.toLowerCase())) {
+        return trimmed
+          .split(/\s*,\s*/)
+          .filter((part) => part.toLowerCase() !== chip.toLowerCase())
+          .join(", ");
+      }
+      return `${trimmed}, ${chip}`;
+    });
+  }
+
   async function handlePhotoUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -491,7 +513,7 @@ export function FlyerResultPage({
 
   async function handleUpdateFlyer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (generating || offline || hasUploadingPhotos || !hasPreviewChanges) return;
+    if (generating || offline || hasUploadingPhotos) return;
 
     const nextContent: FlyerContent = {
       ...content,
@@ -508,6 +530,12 @@ export function FlyerResultPage({
     }
 
     setGenerating(true);
+    const requestId = generationRequestRef.current + 1;
+    generationRequestRef.current = requestId;
+    setPendingUpdate({
+      versionNumber: versions.length + 1,
+      prompt: aiPrompt.trim() || "your latest edits",
+    });
     setRenderIssues([]);
     setWarnings([]);
 
@@ -515,12 +543,17 @@ export function FlyerResultPage({
     try {
       res = await generateFlyerPreviewAction(flyer.id, parsed.data, correlationId);
     } catch {
+      if (requestId !== generationRequestRef.current) return;
       setGenerating(false);
+      setPendingUpdate(null);
       toast.error("We could not update this flyer. Try again.");
       return;
     }
 
+    if (requestId !== generationRequestRef.current) return;
+
     setGenerating(false);
+    setPendingUpdate(null);
 
     if (!res.ok) {
       setRenderIssues(res.error.issues ?? []);
@@ -543,14 +576,24 @@ export function FlyerResultPage({
     setVersions((previous) => [...previous, nextVersion]);
     setActiveVersionId(nextVersion.id);
     setWarnings(res.value.warnings);
+    setAiPrompt("");
     setLastGeneratedSignature(buildPreviewSignature(parsed.data, promotionText, applyBrandKit));
     toast.success(`Flyer updated to V${nextNumber}`);
+  }
+
+  function handleCancelGeneration() {
+    if (!generating) return;
+    generationRequestRef.current += 1;
+    setGenerating(false);
+    setPendingUpdate(null);
+    toast("Flyer update canceled");
   }
 
   function handleSelectVersion(version: FlyerVersionItem) {
     setActiveVersionId(version.id);
     setContent(version.content);
     setPromotionText(version.promotionText);
+    setAiPrompt("");
     setApplyBrandKit(version.applyBrandKit);
     setLastGeneratedSignature(buildPreviewSignature(version.content, version.promotionText, version.applyBrandKit));
     setWarnings([]);
@@ -562,6 +605,15 @@ export function FlyerResultPage({
   }
 
   const scaledWidthPx = Math.round((DEFAULT_CANVAS_WIDTH_PX * zoom) / 100);
+  const regenerationNote = (
+    <>
+      <span>Free to regenerate</span>
+      <span aria-hidden="true" className="mx-1.5 opacity-60">
+        •
+      </span>
+      <span>1 credit used when exporting</span>
+    </>
+  );
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-result-canvas">
@@ -709,7 +761,14 @@ export function FlyerResultPage({
             />
           )}
 
-          <div className="flex w-full flex-1 items-center justify-center overflow-auto py-1">
+          <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+            <div
+              className={cn(
+                "flex h-full w-full flex-col items-center justify-center gap-6 transition-[filter,opacity] duration-200 ease-standard",
+                generating && "pointer-events-none select-none blur-[6px] opacity-75",
+              )}
+            >
+            <div className="flex w-full flex-1 items-center justify-center overflow-auto py-1">
             <div
               className="relative shrink-0 overflow-hidden rounded-[22px] bg-background shadow-2 ring-1 ring-black/[0.06] transition-[width] duration-200 ease-standard"
               style={{ width: `min(100%, ${scaledWidthPx}px)` }}
@@ -717,21 +776,9 @@ export function FlyerResultPage({
               <img
                 src={activeVersion.imageUrl}
                 alt={`${title} — Version ${activeVersion.number}`}
-                className={cn(
-                  "block h-auto w-full object-contain transition-opacity duration-200",
-                  generating ? "opacity-65" : "opacity-100",
-                )}
+                className="block h-auto w-full object-contain"
               />
 
-              {generating && (
-                <div
-                  aria-live="polite"
-                  className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-background/95 px-4 py-2 text-[13px] font-medium text-foreground shadow-2 ring-1 ring-border/70"
-                >
-                  <Loader2 className="size-4 animate-spin text-brand" />
-                  <span>Updating flyer…</span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -807,6 +854,36 @@ export function FlyerResultPage({
                 <Plus className="size-4" strokeWidth={1.8} />
               </button>
             </div>
+            </div>
+            </div>
+            {generating && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="generation-overlay"
+                  className="w-full max-w-[544px] rounded-[28px] bg-background px-10 py-7 shadow-3 ring-1 ring-black/[0.04]"
+                >
+                  <div className="flex items-center gap-5">
+                    <Loader2
+                      className="size-11 shrink-0 animate-spin text-muted-foreground"
+                      strokeWidth={1.6}
+                    />
+                    <div className="min-w-0">
+                      <h2 className="text-[25px] font-semibold leading-[1.2] text-foreground">
+                        Uploading to V{pendingUpdate?.versionNumber ?? versions.length + 1}
+                      </h2>
+                      <p className="mt-2 truncate text-[15px] font-medium text-foreground">
+                        Applying:
+                        <span className="ml-2 font-normal text-muted-foreground">
+                          {pendingUpdate?.prompt ?? "your latest edits"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -814,59 +891,53 @@ export function FlyerResultPage({
         <aside className="w-full shrink-0 px-4 pb-8 sm:px-6 lg:w-[448px] lg:py-6 lg:pl-2 lg:pr-8 xl:w-[472px]">
           <form
             onSubmit={handleUpdateFlyer}
-            className="flex flex-col gap-5 rounded-[28px] border border-border/50 bg-background p-6 shadow-1 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-112px)] lg:overflow-y-auto"
+            className="flex flex-col gap-5 rounded-[28px] border border-border/50 bg-background p-6 shadow-1 overscroll-contain lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-112px)] lg:overflow-y-auto"
           >
             {/* Panel Heading */}
             <div>
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="text-[22px] font-semibold leading-[1.25] tracking-[-0.015em] text-foreground">
-                  Refine your flyer
-                </h1>
-                <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                  Draft
-                </span>
-              </div>
+              <h1 className="text-[22px] font-semibold leading-[1.25] tracking-[-0.015em] text-foreground">
+                Refine your flyer
+              </h1>
               <p className="mt-1 text-[14px] leading-[1.45] text-muted-foreground">
-                Edit the details below, then update the preview when you are ready.
+                Tell the AI what to change, or edit the details below.
               </p>
             </div>
 
             {/* AI Prompt Input & Quick Suggestion Chips */}
-            <div className="flex flex-col gap-2.5 rounded-[16px] border border-border/70 bg-surface/60 p-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[13px] font-semibold text-foreground">AI refinements</span>
-                <span className="rounded-full bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                  Coming soon
-                </span>
-              </div>
-              <p className="text-[12px] leading-[1.45] text-muted-foreground">
-                Natural-language layout changes are not available for uploaded designs yet. Use the editable fields below for now.
-              </p>
+            <div className="flex flex-col gap-2.5">
               <div className="relative">
                 <Sparkles
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
                 <input
                   id="ai-refinement-prompt"
                   type="text"
-                  aria-label="AI refinements coming soon"
-                  disabled
+                  aria-label="Tell the AI what to change"
+                  value={aiPrompt}
+                  onChange={(event) => setAiPrompt(event.target.value)}
                   maxLength={300}
-                  placeholder="AI refinements will be available soon"
-                  className="h-11 w-full rounded-[14px] border border-border bg-background pl-10 pr-4 text-[14px] text-muted-foreground outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed disabled:opacity-75"
+                  placeholder="Describe what you'd like to change next."
+                  className="h-11 w-full rounded-[14px] border border-border bg-background pl-10 pr-4 text-[14px] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-[var(--input-border-active)] focus:ring-2 focus:ring-[var(--color-primary-200)]"
                 />
               </div>
 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quick refinement suggestions">
                 {QUICK_REFINEMENTS.map((chip) => {
+                  const active = aiPrompt.toLowerCase().includes(chip.toLowerCase());
                   return (
                     <button
                       key={chip}
                       type="button"
-                      disabled
-                      className="rounded-full bg-background px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground/70 outline-none disabled:cursor-not-allowed disabled:opacity-75"
+                      aria-pressed={active}
+                      onClick={() => handleQuickRefinement(chip)}
+                      className={cn(
+                        "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-info-tint text-brand ring-1 ring-[var(--color-primary-200)]"
+                          : "bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                      )}
                     >
                       {chip}
                     </button>
@@ -1014,7 +1085,7 @@ export function FlyerResultPage({
                   </span>
                 </Link>
 
-                {applyBrandKit && brandSwatches.length > 0 && (
+                {brandSwatches.length > 0 && (
                   <div className="flex items-center gap-1.5" aria-label="Brand palette colors">
                     {brandSwatches.map((swatch, index) => (
                       <span
@@ -1036,11 +1107,11 @@ export function FlyerResultPage({
                   />
                   <div className="min-w-0">
                     <p className="text-[14px] font-medium leading-[1.3] text-foreground">
-                      {brand ? "Use saved Brand Kit" : "Set up a Brand Kit"}
+                      {brand ? "Apply Brand Kit" : "Set up a Brand Kit"}
                     </p>
                     <p className="mt-0.5 text-[11px] leading-[1.35] text-muted-foreground">
                       {brand
-                        ? "Your saved contact details stay accurate; toggle your saved logo on or off."
+                        ? "Auto-fill your business name, logo, brand colors, and contact info"
                         : "Save your logo and contact details once, then reuse them on every flyer."}
                     </p>
                   </div>
@@ -1049,7 +1120,7 @@ export function FlyerResultPage({
                   checked={Boolean(brand && applyBrandKit)}
                   onCheckedChange={handleToggleBrandKit}
                   aria-label={brand ? "Use saved Brand Kit" : "Set up a Brand Kit"}
-                  disabled={!brand || generating}
+                  disabled={!brand}
                 />
               </div>
             </div>
@@ -1061,7 +1132,7 @@ export function FlyerResultPage({
                 variant="brand"
                 size="lg"
                 className="h-12 w-full rounded-full text-[15px] font-medium"
-                disabled={generating || offline || hasUploadingPhotos || !hasPreviewChanges}
+                disabled={offline || hasUploadingPhotos}
                 aria-describedby="update-flyer-hint"
               >
                 {generating ? (
@@ -1079,14 +1150,23 @@ export function FlyerResultPage({
                         : "Update flyer"}
                 </span>
               </Button>
+              {generating && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-12 w-full rounded-full text-[15px] font-medium"
+                  onClick={handleCancelGeneration}
+                >
+                  Cancel
+                </Button>
+              )}
               <p id="update-flyer-hint" className="text-center text-[12px] text-muted-foreground">
                 {offline
                   ? "Reconnect to regenerate or export your flyer."
                   : hasUploadingPhotos
                     ? "Wait for the photo upload to finish before updating."
-                    : !hasPreviewChanges
-                      ? "Make an edit to enable preview updates."
-                      : "Preview updates are free · 1 credit is used when exporting."}
+                    : regenerationNote}
               </p>
             </div>
           </form>
@@ -1095,7 +1175,7 @@ export function FlyerResultPage({
 
       {/* Template Switcher Modal */}
       <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
-        <DialogContent className="max-h-[85dvh] max-w-[680px] overflow-y-auto p-6">
+        <DialogContent className="max-h-[85dvh] max-w-[680px] overflow-y-auto overscroll-contain p-6">
           <DialogHeader>
             <DialogTitle>Choose a template</DialogTitle>
             <DialogDescription>
