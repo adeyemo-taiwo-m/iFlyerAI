@@ -91,6 +91,7 @@ const ZOOM_MIN = 50;
 const ZOOM_MAX = 150;
 const ZOOM_STEP = 10;
 const DEFAULT_CANVAS_WIDTH_PX = 408;
+const MOCK_REFINEMENT_PREVIEW_URL = "/flyers-images/Solar Energy.png";
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -539,15 +540,40 @@ export function FlyerResultPage({
     setRenderIssues([]);
     setWarnings([]);
 
-    let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
-    try {
-      res = await generateFlyerPreviewAction(flyer.id, parsed.data, correlationId);
-    } catch {
+    const refinementPrompt = aiPrompt.trim();
+    let previewUrl: string;
+    let nextWarnings: RenderIssue[] = [];
+
+    if (refinementPrompt) {
+      // Mock the AI redesign until the natural-language renderer is connected.
+      await new Promise((resolve) => window.setTimeout(resolve, 850));
       if (requestId !== generationRequestRef.current) return;
-      setGenerating(false);
-      setPendingUpdate(null);
-      toast.error("We could not update this flyer. Try again.");
-      return;
+      previewUrl = MOCK_REFINEMENT_PREVIEW_URL;
+    } else {
+      let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
+      try {
+        res = await generateFlyerPreviewAction(flyer.id, parsed.data, correlationId);
+      } catch {
+        if (requestId !== generationRequestRef.current) return;
+        setGenerating(false);
+        setPendingUpdate(null);
+        toast.error("We could not update this flyer. Try again.");
+        return;
+      }
+
+      if (requestId !== generationRequestRef.current) return;
+
+      if (!res.ok) {
+        setGenerating(false);
+        setPendingUpdate(null);
+        setRenderIssues(res.error.issues ?? []);
+        setWarnings(res.error.warnings ?? []);
+        toast.error(res.error.message);
+        return;
+      }
+
+      previewUrl = res.value.previewUrl;
+      nextWarnings = res.value.warnings;
     }
 
     if (requestId !== generationRequestRef.current) return;
@@ -555,18 +581,11 @@ export function FlyerResultPage({
     setGenerating(false);
     setPendingUpdate(null);
 
-    if (!res.ok) {
-      setRenderIssues(res.error.issues ?? []);
-      setWarnings(res.error.warnings ?? []);
-      toast.error(res.error.message);
-      return;
-    }
-
     const nextNumber = versions.length + 1;
     const nextVersion: FlyerVersionItem = {
       id: `v${nextNumber}-${Date.now()}`,
       number: nextNumber,
-      imageUrl: res.value.previewUrl,
+      imageUrl: previewUrl,
       promotionText,
       content: parsed.data,
       applyBrandKit,
@@ -575,7 +594,7 @@ export function FlyerResultPage({
     setContent(parsed.data);
     setVersions((previous) => [...previous, nextVersion]);
     setActiveVersionId(nextVersion.id);
-    setWarnings(res.value.warnings);
+    setWarnings(nextWarnings);
     setAiPrompt("");
     setLastGeneratedSignature(buildPreviewSignature(parsed.data, promotionText, applyBrandKit));
     toast.success(`Flyer updated to V${nextNumber}`);
