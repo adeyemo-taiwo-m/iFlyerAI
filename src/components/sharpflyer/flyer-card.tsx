@@ -70,7 +70,7 @@ export function FlyerCard({
     >
       <div
         className={cn(
-          "relative aspect-[4/5] w-full overflow-hidden rounded-[16px] border border-border bg-surface shadow-1 transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-2",
+          "relative aspect-[4/5] w-full overflow-hidden rounded-[16px] bg-surface surface-card-interactive",
           selected && "ring-[3px] ring-brand ring-offset-2 ring-offset-background",
         )}
       >
@@ -86,7 +86,7 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className="h-full w-full rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
             />
           ) : (
             <Image
@@ -94,7 +94,7 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               fill
               sizes={sizes}
-              className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className="rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
             />
           )}
         </Link>
@@ -138,9 +138,9 @@ export function FlyerCard({
               className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-foreground opacity-70 transition-[background-color,opacity] hover:bg-surface hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
             >
               {menuTriggerBusy ? (
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" strokeWidth={2} absoluteStrokeWidth />
               ) : (
-                <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                <MoreHorizontal className="size-4" strokeWidth={2} absoluteStrokeWidth />
               )}
             </button>
           </DropdownMenuTrigger>

@@ -200,6 +200,15 @@
   --elevation-2: 0 4px 12px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.04);
   --elevation-3: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 8px rgb(0 0 0 / 0.05);
   --elevation-4: 0 24px 64px rgb(0 0 0 / 0.16), 0 4px 16px rgb(0 0 0 / 0.06);
+  --shadow-border:
+    0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    0px 1px 2px -1px oklch(0 0 0 / 0.06),
+    0px 2px 4px 0px oklch(0 0 0 / 0.04);
+  --shadow-border-hover:
+    0px 0px 0px 1px oklch(0 0 0 / 0.08),
+    0px 1px 2px -1px oklch(0 0 0 / 0.08),
+    0px 2px 4px 0px oklch(0 0 0 / 0.06);
+  --image-outline: oklch(0 0 0 / 0.1);
   --focus-shadow: var(--button-focus-ring);
 
   /* Motion */
@@ -587,6 +596,9 @@
   --shadow-2: 0 8px 24px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
   --shadow-3: 0 20px 48px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.1);
   --shadow-4: 0 32px 72px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.12);
+  --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+  --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.13);
+  --image-outline: oklch(1 0 0 / 0.1);
 }
 
 @theme inline {
@@ -659,6 +671,29 @@
   background-position: top;
   background-repeat: no-repeat;
   background-size: 100% var(--home-hero-height);
+}
+
+@utility surface-card {
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-border);
+}
+
+@utility surface-card-interactive {
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-border);
+  transition-property: box-shadow, transform;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: var(--shadow-border-hover);
+    }
+  }
+}
+
+@utility content-image-edge {
+  outline: 1px solid var(--image-outline);
+  outline-offset: -1px;
 }
 
 /* Typography utilities used throughout the product */

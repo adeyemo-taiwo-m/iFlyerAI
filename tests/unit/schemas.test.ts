@@ -70,7 +70,7 @@ describe("format and template schemas", () => {
     expect(FORMAT_VALUES).toEqual(["status", "ig_post", "story", "fb_post", "a4"]);
     expect(FORMAT_SIZES.status).toEqual({ width: 1080, height: 1920 });
     expect(FORMAT_SIZES.story).toEqual({ width: 1080, height: 1920 });
-    expect(FORMAT_SIZES.ig_post).toEqual({ width: 1080, height: 1080 });
+    expect(FORMAT_SIZES.ig_post).toEqual({ width: 1080, height: 1350 });
   });
 });
 

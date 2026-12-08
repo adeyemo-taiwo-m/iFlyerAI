@@ -20,7 +20,7 @@ import type { TemplateSummary } from "@/server/templates";
 import { cn } from "@/lib/utils";
 
 type TemplateSort = "popular" | "newest" | "name";
-type SizeFilter = "all" | "4:5" | "ig_post" | "story" | "fb_post" | "a4";
+type SizeFilter = "all" | "ig_post" | "story" | "fb_post" | "a4";
 
 const SKELETON_COUNT = 8;
 
@@ -42,11 +42,10 @@ const SIZE_OPTIONS: Record<
   { shortLabel: string; label: string; aspectLabel: string; formats?: FlyerFormat[] }
 > = {
   all: { shortLabel: "All", label: "All sizes", aspectLabel: "4:5" },
-  "4:5": { shortLabel: "4:5", label: "4:5 Portrait", aspectLabel: "4:5" },
   ig_post: {
-    shortLabel: "1:1",
-    label: "1:1 Square",
-    aspectLabel: "1:1",
+    shortLabel: "4:5",
+    label: "4:5 Portrait (1080 × 1350)",
+    aspectLabel: "4:5",
     formats: ["ig_post"],
   },
   story: {
