@@ -44,6 +44,7 @@ function getFont(fontPath: string): FontMetrics {
 }
 
 function measure(text: string, font: FontMetrics, fontSize: number): number {
+  if (!text) return 0;
   return (font.layout(text).advanceWidth / font.unitsPerEm) * fontSize;
 }
 
@@ -77,31 +78,44 @@ function fits(lines: string[], fontSize: number, region: TemplateRegion, lineHei
 
 function truncateText(text: string, font: FontMetrics, fontSize: number, region: TemplateRegion, lineHeight: number, maxLines: number): string[] {
   const suffix = "…";
-  let candidate = text;
+  let low = 0;
+  let high = text.length;
+  let bestLines: string[] = [suffix];
 
-  while (candidate.length > 0) {
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const candidate = text.slice(0, mid);
     const lines = wrapText(`${candidate}${suffix}`, font, fontSize, region.w);
-    if (fits(lines, fontSize, region, lineHeight, maxLines)) return lines;
-    candidate = candidate.slice(0, -1);
+    if (fits(lines, fontSize, region, lineHeight, maxLines)) {
+      bestLines = lines;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
   }
 
-  return [suffix];
+  return bestLines;
 }
 
 export function fitText(input: FitTextInput): FitTextResult {
   const font = getFont(input.fontPath);
-  const maxSize = input.region.maxSize ?? 48;
-  const minSize = input.region.minSize ?? 12;
+  const maxSize = Math.floor(input.region.maxSize ?? 48);
+  const minSize = Math.ceil(input.region.minSize ?? 12);
   const lineHeight = input.region.lineHeight ?? 1.2;
   let chosenLines: string[] | undefined;
   let chosenSize = minSize;
 
-  for (let size = maxSize; size >= minSize; size -= 1) {
-    const lines = wrapText(input.text, font, size, input.region.w);
-    if (fits(lines, size, input.region, lineHeight, input.maxLines)) {
+  let low = minSize;
+  let high = maxSize;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const lines = wrapText(input.text, font, mid, input.region.w);
+    if (fits(lines, mid, input.region, lineHeight, input.maxLines)) {
       chosenLines = lines;
-      chosenSize = size;
-      break;
+      chosenSize = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
     }
   }
 
@@ -125,12 +139,16 @@ export function fitText(input: FitTextInput): FitTextResult {
   }
 
   const truncated = !input.required && !input.critical && input.region.overflow === "truncate";
-  const lines = truncated ? truncateText(input.text, font, minSize, input.region, lineHeight, input.maxLines) : wrapText(input.text, font, minSize, input.region.w);
+  const lines = truncated
+    ? truncateText(input.text, font, minSize, input.region, lineHeight, input.maxLines)
+    : wrapText(input.text, font, minSize, input.region.w);
   const issue = {
     code: truncated ? "TEXT_TRUNCATED" : "TEXT_DOES_NOT_FIT",
     field: input.field,
-    message: truncated ? `${input.field} was shortened to fit the template.` : `${input.field} cannot fit in its region at the minimum font size.`,
-    severity: truncated ? "warning" as const : "error" as const,
+    message: truncated
+      ? `${input.field} was shortened to fit the template.`
+      : `${input.field} cannot fit in its region at the minimum font size.`,
+    severity: truncated ? ("warning" as const) : ("error" as const),
   };
 
   return {

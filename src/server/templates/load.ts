@@ -4,8 +4,8 @@ import {
   getUploadedFlyerTemplate,
   getUploadedFlyerTemplateEntry,
 } from "@/lib/uploaded-flyer-catalog";
+import { TemplateSchema, type Template } from "@/schemas/template";
 import { err, ok, type Result } from "@/types/result";
-import type { Template } from "@/schemas/template";
 
 export type LoadedTemplate = {
   template: Template;
@@ -34,5 +34,15 @@ export async function loadTemplate(
     );
   }
 
-  return ok({ template: uploadedTemplate });
+  const validated = TemplateSchema.safeParse(uploadedTemplate);
+  if (!validated.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        validated.error.issues[0]?.message ?? `Template ${templateId} definition is invalid.`,
+      ),
+    );
+  }
+
+  return ok({ template: validated.data });
 }

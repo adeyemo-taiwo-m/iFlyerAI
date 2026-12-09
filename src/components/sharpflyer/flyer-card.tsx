@@ -32,6 +32,8 @@ export function FlyerCard({
   imageSrc,
   imageAlt,
   sizes = "(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw",
+  fit = "cover",
+  objectPositionClass = "object-center",
   useNativeImg = false,
   testId,
   role,
@@ -48,6 +50,8 @@ export function FlyerCard({
   imageSrc: string;
   imageAlt?: string;
   sizes?: string;
+  fit?: "cover" | "contain";
+  objectPositionClass?: string;
   useNativeImg?: boolean;
   testId?: string;
   role?: React.AriaRole;
@@ -86,7 +90,11 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               loading="lazy"
               decoding="async"
-              className="h-full w-full rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className={cn(
+                "h-full w-full rounded-[16px] content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]",
+                fit === "contain" ? "object-contain" : "object-cover",
+                objectPositionClass,
+              )}
             />
           ) : (
             <Image
@@ -94,7 +102,11 @@ export function FlyerCard({
               alt={imageAlt ?? `${title} preview`}
               fill
               sizes={sizes}
-              className="rounded-[16px] object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+              className={cn(
+                "rounded-[16px] content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]",
+                fit === "contain" ? "object-contain" : "object-cover",
+                objectPositionClass,
+              )}
             />
           )}
         </Link>

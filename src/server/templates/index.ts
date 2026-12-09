@@ -1,5 +1,6 @@
 import type { AppError } from "@/lib/errors";
 import {
+  computeTemplateDefinitionHash,
   createUploadedFlyerTemplate,
   UPLOADED_FLYER_TEMPLATES,
 } from "@/lib/uploaded-flyer-catalog";
@@ -28,6 +29,11 @@ export type TemplateSummary = {
   license: Template["meta"]["license"];
   definitionHash: string;
   imageSrc: string;
+  thumbnailSrc: string;
+  previewSrc: string;
+  objectPositionClass: string;
+  naturalWidth: number;
+  naturalHeight: number;
 };
 
 export type ListTemplatesFilters = {
@@ -38,7 +44,7 @@ export type ListTemplatesFilters = {
 
 /**
  * Registers the uploaded flyer catalog in the in-memory metadata store.
- * The app catalog is backed by uploaded flyer artwork in public/flyers-images.
+ * The app catalog is backed by curated flyer artwork and structured region definitions.
  */
 export async function syncTemplates(options?: {
   state?: CoreDataStoreState;
@@ -51,6 +57,7 @@ export async function syncTemplates(options?: {
   for (const entry of UPLOADED_FLYER_TEMPLATES) {
     const template = createUploadedFlyerTemplate(entry);
     const { meta, formats } = template;
+    const definitionHash = computeTemplateDefinitionHash(template, entry.assetPath);
     const upsertRes = serviceRepo.upsertTemplate({
       id: meta.id,
       version: meta.version,
@@ -61,7 +68,7 @@ export async function syncTemplates(options?: {
       formats: Object.keys(formats) as FlyerFormat[],
       status: "published",
       license: meta.license,
-      definition_hash: `uploaded:${meta.id}@${meta.version}`,
+      definition_hash: definitionHash,
     });
     if (!upsertRes.ok) return upsertRes;
     synced.push(upsertRes.value);
@@ -113,8 +120,13 @@ export async function listTemplates(
       formats: supportedFormats,
       palettes,
       license: meta.license,
-      definitionHash: `uploaded:${meta.id}@${meta.version}`,
-      imageSrc: encodeURI(entry.imageSrc),
+      definitionHash: computeTemplateDefinitionHash(template, entry.assetPath),
+      imageSrc: encodeURI(entry.thumbnailSrc),
+      thumbnailSrc: encodeURI(entry.thumbnailSrc),
+      previewSrc: encodeURI(entry.previewSrc),
+      objectPositionClass: entry.objectPositionClass,
+      naturalWidth: entry.naturalWidth,
+      naturalHeight: entry.naturalHeight,
     });
   }
 

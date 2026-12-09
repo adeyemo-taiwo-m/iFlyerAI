@@ -4,6 +4,15 @@ import { RenderRequestSchema } from "../../src/schemas/render";
 import type { RenderRequest } from "../../src/types/render";
 import { renderFlyer } from "./engine/render";
 
+const MAX_REQUEST_BODY_BYTES = 16 * 1024 * 1024; // 16 MB max render payload
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super("Render request payload exceeds the 16 MB limit.");
+    this.name = "PayloadTooLargeError";
+  }
+}
+
 function logWorkerEvent(event: string, details: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ service: "render-worker", event, at: new Date().toISOString(), ...details }));
 }
@@ -18,7 +27,15 @@ function send(response: import("node:http").ServerResponse, status: number, body
 
 async function readBody(request: import("node:http").IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.from(chunk));
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    const buf = Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_REQUEST_BODY_BYTES) {
+      throw new PayloadTooLargeError();
+    }
+    chunks.push(buf);
+  }
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -51,12 +68,18 @@ const server = createServer(async (request, response) => {
     }
 
     const result = await renderFlyer(parsed.data as RenderRequest, { output: parsed.data.fileType ?? "png" });
-    logWorkerEvent("render_completed", { jobId: parsed.data.jobId, correlationId: parsed.data.correlationId ?? null, templateId: parsed.data.templateId, format: parsed.data.format, durationMs: result.metrics.durationMs, result: result.ok ? "succeeded" : "failed" });
+    logWorkerEvent("render_completed", { jobId: parsed.data.jobId, correlationId: parsed.data.correlationId ?? null, templateId: parsed.data.templateId, format: parsed.data.format, durationMs: result.metrics.durationMs, minFontSizeUsed: result.metrics.minFontSizeUsed, result: result.ok ? "succeeded" : "failed" });
     const publicResult = { jobId: parsed.data.jobId, ok: result.ok, warnings: result.warnings, errors: result.errors, metrics: result.metrics };
     send(response, result.ok && result.outputBuffer ? 200 : 422, { ...publicResult, outputBase64: result.outputBuffer?.toString("base64") });
   } catch (error) {
+    const isTooLarge = error instanceof PayloadTooLargeError;
     logWorkerEvent("render_failed", { jobId: "unknown", error: error instanceof Error ? error.message.slice(0, 240) : "unknown" });
-    send(response, 400, { ok: false, errors: [{ code: "INVALID_REQUEST", message: error instanceof Error ? error.message : "Request is invalid.", severity: "error" }], warnings: [], metrics: { durationMs: 0, minFontSizeUsed: 0 } });
+    send(response, isTooLarge ? 413 : 400, {
+      ok: false,
+      errors: [{ code: isTooLarge ? "PAYLOAD_TOO_LARGE" : "INVALID_REQUEST", message: error instanceof Error ? error.message : "Request is invalid.", severity: "error" }],
+      warnings: [],
+      metrics: { durationMs: 0, minFontSizeUsed: 0 },
+    });
   }
 });
 

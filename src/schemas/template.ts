@@ -35,6 +35,8 @@ const RegionSchema = z.object({
   lineHeight: z.number().positive().optional(),
   overflow: z.enum(["shrink", "truncate", "fail"]).optional(),
   color: z.string().min(1).optional(),
+  background: z.string().min(1).optional(),
+  align: z.enum(["left", "center", "right"]).optional(),
   format: z.string().min(1).optional(),
   fit: z.enum(["contain", "cover", "smart-crop"]).optional(),
   shadow: z.boolean().optional(),

@@ -165,11 +165,17 @@ async function resolveDesign(spec: unknown): Promise<Result<ResolvedDesign, AppE
     return err(createAppError("AI_INVALID_OUTPUT", "The design selected an unapproved palette or font."));
   }
 
+  const resolvedThemeId = template.palettes.some((palette) => palette.id === parsed.data.paletteId)
+    ? parsed.data.paletteId
+    : parsed.data.paletteId === "uploaded-default"
+      ? "uploaded-default"
+      : (template.palettes[0]?.id ?? "uploaded-default");
+
   return ok({
     spec: parsed.data,
     templateId,
     templateVersion: template.meta.version,
-    themeId: template.palettes[0]?.id ?? "uploaded-default",
+    themeId: resolvedThemeId,
   });
 }
 

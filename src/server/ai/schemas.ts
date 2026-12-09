@@ -1,12 +1,11 @@
 import { z } from "zod";
+import { CATALOG_PALETTE_IDS } from "@/lib/uploaded-flyer-catalog";
 
 export const APPROVED_HEADING_FONTS = ["Inter"] as const;
 export const APPROVED_BODY_FONTS = ["Inter", "Noto Sans"] as const;
 export const APPROVED_LAYOUT_ARCHETYPES = ["hero-product", "price-badge", "split-photo", "bold-type", "list-offer"] as const;
 export const APPROVED_DESIGN_FIELDS = ["headline", "body", "price", "oldPrice", "phone", "businessName", "productImage", "logo"] as const;
-export const APPROVED_PALETTE_IDS = [
-  "uploaded-default",
-] as const;
+export const APPROVED_PALETTE_IDS = CATALOG_PALETTE_IDS;
 
 const SafeText = (max: number) => z.string().trim().min(1).max(max);
 

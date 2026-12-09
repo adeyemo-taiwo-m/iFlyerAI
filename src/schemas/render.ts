@@ -5,6 +5,22 @@ import { FormatSchema } from "@/schemas/format";
 
 const NonBlankString = z.string().min(1);
 
+export const RenderRevisionSchema = z.object({
+  emphasis: z
+    .object({
+      headline: z.enum(["low", "medium", "high"]).optional(),
+      price: z.enum(["low", "medium", "high"]).optional(),
+      body: z.enum(["low", "medium", "high"]).optional(),
+      businessName: z.enum(["low", "medium", "high"]).optional(),
+      phone: z.enum(["low", "medium", "high"]).optional(),
+    })
+    .optional(),
+  backdropTone: z.enum(["default", "darker", "lighter"]).optional(),
+  density: z.enum(["default", "minimal"]).optional(),
+});
+
+export type RenderRevision = z.infer<typeof RenderRevisionSchema>;
+
 export const RenderRequestSchema = z.object({
   jobId: NonBlankString.max(200),
   correlationId: NonBlankString.max(200).optional(),
@@ -19,6 +35,12 @@ export const RenderRequestSchema = z.object({
     renderedImageUrl: z.string().min(1).optional(),
   }),
   themeId: NonBlankString.max(120),
+  brandColors: z.object({
+    primary: z.string().regex(/^#[0-9a-fA-F]{3,8}$/, "Use a valid hexadecimal color.").optional(),
+    secondary: z.string().regex(/^#[0-9a-fA-F]{3,8}$/, "Use a valid hexadecimal color.").optional(),
+  }).optional(),
+  revisionPrompt: z.string().trim().max(300).optional(),
+  revision: RenderRevisionSchema.optional(),
   purpose: z.enum(["preview", "export"]),
   fileType: z.enum(["png", "jpg"]).default("png").optional(),
 });

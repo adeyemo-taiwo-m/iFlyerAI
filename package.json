@@ -15,7 +15,8 @@
     "test:visual": "vitest run --config vitest.visual.config.mjs tests/visual",
     "check:design": "node scripts/check-design.mjs",
     "check:performance": "node scripts/check-performance.mjs",
-    "check:security": "node scripts/check-security.mjs"
+    "check:security": "node scripts/check-security.mjs",
+    "assets:thumbs": "node scripts/generate-flyer-thumbnails.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

@@ -716,7 +716,7 @@ export function ExportSheet({
                           src={displayedPreviewUrl}
                           alt={flyerTitle}
                           className={cn(
-                            "size-full object-cover transition-[opacity,filter] duration-500 content-image-edge",
+                            "size-full object-contain transition-[opacity,filter] duration-500 content-image-edge",
                             activeStep === 1 && "opacity-75 saturate-[0.8] blur-[1px]",
                             activeStep === 2 && "opacity-85 saturate-[0.9] blur-[0.4px]",
                             activeStep === 3 && "opacity-95 saturate-100 blur-0",
@@ -870,7 +870,7 @@ export function ExportSheet({
                         <img
                           src={displayedPreviewUrl}
                           alt={flyerTitle}
-                          className="size-full object-cover content-image-edge"
+                          className="size-full object-contain content-image-edge"
                         />
                       ) : (
                         <div className="flex size-full items-center justify-center bg-surface text-muted-foreground">

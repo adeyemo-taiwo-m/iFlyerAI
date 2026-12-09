@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -325,8 +324,8 @@ export function TemplateDetail({
     : [];
   const hasMultiplePalettes = template.palettes.length > 1;
   const previewSrc = uploadedAsset
-    ? encodeURI(uploadedAsset.imageSrc)
-    : `/api/templates/${template.meta.id}/preview?format=${format}&theme=${themeId}`;
+    ? encodeURI(uploadedAsset.previewSrc)
+    : `/api/templates/${template.meta.id}/preview?format=${encodeURIComponent(format)}&theme=${encodeURIComponent(themeId)}`;
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col px-5 pb-20 pt-5 md:px-8 lg:px-10 lg:pt-7">
@@ -465,26 +464,15 @@ export function TemplateDetail({
                   aria-label={`Inspect ${displayTitle} full-size preview`}
                   className="group relative flex w-full max-w-[440px] items-center justify-center rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-result-canvas"
                 >
-                  {uploadedAsset ? (
-                    <Image
-                      src={previewSrc}
-                      alt={uploadedAsset.alt || `${displayTitle} preview`}
-                      width={1080}
-                      height={1350}
-                      priority
-                      sizes="(max-width: 1024px) 100vw, 440px"
-                      className="h-auto max-h-[64dvh] w-auto max-w-full rounded-[14px] object-contain shadow-3 content-image-edge transition-transform duration-200 ease-standard group-hover:scale-[1.01]"
-                    />
-                  ) : (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={previewSrc}
-                      alt={`${displayTitle} preview`}
-                      width={dimensions.width}
-                      height={dimensions.height}
-                      className="max-h-[60dvh] w-full max-w-[520px] rounded-[14px] object-contain shadow-3 content-image-edge transition-transform duration-200 ease-standard group-hover:scale-[1.01]"
-                    />
-                  )}
+                  {/* Full artwork preview shows only the flyer image without cropping (object-contain). */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewSrc}
+                    alt={uploadedAsset?.alt || `${displayTitle} preview`}
+                    width={uploadedAsset?.naturalWidth ?? dimensions.width}
+                    height={uploadedAsset?.naturalHeight ?? dimensions.height}
+                    className="h-auto max-h-[64dvh] w-auto max-w-full rounded-[14px] object-contain shadow-3 content-image-edge transition-transform duration-200 ease-standard group-hover:scale-[1.01]"
+                  />
                 </button>
               </div>
             </div>

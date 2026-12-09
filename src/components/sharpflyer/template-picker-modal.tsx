@@ -240,12 +240,13 @@ export function TemplatePickerModal({
                           )}
                         >
                           <Image
-                            src={template.imageSrc}
+                            src={template.thumbnailSrc ?? template.imageSrc}
                             alt={`${template.title} preview`}
                             fill
                             sizes="(max-width: 640px) 44vw, (max-width: 1024px) 28vw, 200px"
                             className={cn(
                               "object-cover content-image-edge transition-transform duration-300 ease-out group-hover:scale-[1.02]",
+                              template.objectPositionClass ?? "object-center",
                               isSelected ? "rounded-[10px]" : "rounded-[12px]",
                             )}
                           />

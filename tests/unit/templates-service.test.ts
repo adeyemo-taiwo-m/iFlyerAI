@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import sharp from "sharp";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { UPLOADED_FLYER_TEMPLATES } from "@/lib/uploaded-flyer-catalog";
+import {
+  computeTemplateDefinitionHash,
+  createUploadedFlyerTemplate,
+  UPLOADED_FLYER_TEMPLATES,
+} from "@/lib/uploaded-flyer-catalog";
+import { FORMAT_VALUES } from "@/schemas/format";
+import { TemplateSchema } from "@/schemas/template";
 import { CoreRepository, createCoreDataStoreState } from "@/server/db/client";
 import { getTemplate, listTemplates, syncTemplates } from "@/server/templates";
 
@@ -13,8 +20,67 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
     state = createCoreDataStoreState();
   });
 
-  it("keeps every catalog entry backed by a checked-in public asset", () => {
-    expect(UPLOADED_FLYER_TEMPLATES.every((entry) => existsSync(resolve(process.cwd(), entry.assetPath)))).toBe(true);
+  it("keeps every catalog entry backed by checked-in master artwork, <= 80 KB 4:5 thumbnail, and <= 200 KB preview", async () => {
+    for (const entry of UPLOADED_FLYER_TEMPLATES) {
+      const masterPath = resolve(process.cwd(), entry.assetPath);
+      const thumbPath = resolve(process.cwd(), "public", entry.thumbnailSrc.replace(/^\//, ""));
+      const previewPath = resolve(process.cwd(), "public", entry.previewSrc.replace(/^\//, ""));
+
+      expect(existsSync(masterPath), `missing master for ${entry.id}`).toBe(true);
+      expect(existsSync(thumbPath), `missing thumbnail for ${entry.id}`).toBe(true);
+      expect(existsSync(previewPath), `missing preview for ${entry.id}`).toBe(true);
+
+      expect(statSync(thumbPath).size, `thumbnail > 80KB for ${entry.id}`).toBeLessThanOrEqual(80 * 1024);
+      expect(statSync(previewPath).size, `preview > 200KB for ${entry.id}`).toBeLessThanOrEqual(200 * 1024);
+
+      const thumbMeta = await sharp(thumbPath).metadata();
+      expect({ width: thumbMeta.width, height: thumbMeta.height }).toEqual({ width: 480, height: 600 });
+    }
+  });
+
+  it("defines valid per-format safe-area regions, curated palettes, template-specific fields, and rich licenses", () => {
+    const distinctPrimaryColors = new Set<string>();
+
+    for (const entry of UPLOADED_FLYER_TEMPLATES) {
+      const template = createUploadedFlyerTemplate(entry);
+      expect(TemplateSchema.safeParse(template).success, `invalid schema for ${entry.id}`).toBe(true);
+      expect(template.palettes.length).toBeGreaterThanOrEqual(2);
+      expect(template.meta.license.source).toMatch(/^https:\/\//);
+      expect(template.meta.license.fonts).toContain("Inter");
+
+      distinctPrimaryColors.add(template.palettes[0]!.roles.primary!);
+
+      for (const format of FORMAT_VALUES) {
+        const formatDef = template.formats[format]!;
+        const regions = template.regions[format]!;
+        expect(Object.keys(regions).length).toBeGreaterThanOrEqual(7);
+
+        for (const [regionKey, region] of Object.entries(regions)) {
+          expect(region.x, `${entry.id}.${format}.${regionKey}.x`).toBeGreaterThanOrEqual(formatDef.safeArea);
+          expect(region.y, `${entry.id}.${format}.${regionKey}.y`).toBeGreaterThanOrEqual(formatDef.safeArea);
+          expect(region.x + region.w, `${entry.id}.${format}.${regionKey}.right`).toBeLessThanOrEqual(
+            formatDef.width - formatDef.safeArea,
+          );
+          expect(region.y + region.h, `${entry.id}.${format}.${regionKey}.bottom`).toBeLessThanOrEqual(
+            formatDef.height - formatDef.safeArea,
+          );
+        }
+      }
+    }
+
+    // Multiple distinct template palettes across the catalog rather than one shared default
+    expect(distinctPrimaryColors.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it("computes a structural definitionHash that detects template definition changes", () => {
+    const entry = UPLOADED_FLYER_TEMPLATES[0]!;
+    const original = createUploadedFlyerTemplate(entry);
+    const modified = createUploadedFlyerTemplate(entry);
+    modified.palettes[0]!.roles.primary = "#000000";
+
+    expect(computeTemplateDefinitionHash(original, entry.assetPath)).not.toBe(
+      computeTemplateDefinitionHash(modified, entry.assetPath),
+    );
   });
 
   it("syncs the versioned template catalog into the database state", async () => {
@@ -31,6 +97,8 @@ describe("Step 3.5: Template sync, listing, filtering, and immutability", () => 
     expect(all.ok).toBe(true);
     if (!all.ok) return;
     expect(all.value).toHaveLength(15);
+    expect(all.value.every((t) => t.thumbnailSrc.startsWith("/flyers-thumbs/"))).toBe(true);
+    expect(all.value.every((t) => t.previewSrc.startsWith("/flyers-previews/"))).toBe(true);
 
     const businessOnly = await listTemplates({ category: "business" }, { state });
     expect(businessOnly.ok).toBe(true);

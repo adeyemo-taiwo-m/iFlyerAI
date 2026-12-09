@@ -26,6 +26,7 @@ for (const design of designs) {
       expect(result.ok, JSON.stringify(result.errors)).toBe(true);
       expect(result.errors).toEqual([]);
       expect(result.outputBuffer).toBeDefined();
+      expect(result.metrics.minFontSizeUsed).toBeGreaterThan(0);
 
       const metadata = await sharp(result.outputBuffer!).metadata();
       expect({ width: metadata.width, height: metadata.height }).toEqual(FORMAT_SIZES[format as FlyerFormat]);

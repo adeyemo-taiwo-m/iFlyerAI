@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import brandFlyerPreview from "../../../public/flyers-images/brand-flyer.png";
+import { LEGACY_BRAND_SHOWCASE } from "@/lib/uploaded-flyer-catalog";
 import {
   Check,
   CheckCircle2,
@@ -391,12 +391,12 @@ export function BrandProfile({
 
           <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] border-4 border-background bg-background shadow-2">
             <Image
-              src={brandFlyerPreview}
+              src={LEGACY_BRAND_SHOWCASE.previewSrc}
               alt="Live preview of Mystique World Anniversary Sales branded flyer"
               fill
               priority
               sizes="(max-width: 1279px) 100vw, 420px"
-              className="object-cover"
+              className="object-contain"
             />
             <span className="pointer-events-none absolute inset-0 rounded-[24px] ring-1 ring-black/10" />
           </div>

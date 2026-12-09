@@ -33,7 +33,9 @@ export function TemplateTile({
       title={template.title}
       category={template.category}
       href={detailHref}
-      imageSrc={template.imageSrc}
+      imageSrc={template.thumbnailSrc ?? template.imageSrc}
+      fit="cover"
+      objectPositionClass={template.objectPositionClass ?? "object-center"}
       testId={`template-tile-${template.id}`}
       selected={selected}
       onSelect={onSelect ? handleClick : undefined}
