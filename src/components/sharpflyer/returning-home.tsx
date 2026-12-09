@@ -12,7 +12,11 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { deleteFlyerAction, duplicateFlyerAction } from "@/app/actions/flyers";
+import {
+  deleteFlyerAction,
+  duplicateFlyerAction,
+  toggleFlyerFavoriteAction,
+} from "@/app/actions/flyers";
 import { useAppShell } from "@/components/sharpflyer/app-shell";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { FlyerCard } from "@/components/sharpflyer/flyer-card";
@@ -52,42 +56,42 @@ const SAMPLE_RECENT_FLYERS: SampleRecentFlyer[] = [
     id: "uploaded-birthday",
     title: "Vic Birthday Design Flyer",
     category: "Events",
-    imageSrc: `/flyers-images/${encodeURIComponent("Birthday.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-birthday")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-birthday.webp",
     href: "/app/templates/uploaded-birthday",
   },
   {
     id: "uploaded-cleaning",
     title: "Home Washing Flyer",
     category: "Business",
-    imageSrc: `/flyers-images/${encodeURIComponent("Claning Design.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-cleaning")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-cleaning.webp",
     href: "/app/templates/uploaded-cleaning",
   },
   {
     id: "uploaded-quickbite-launch",
     title: "Food App Flyer",
     category: "Food",
-    imageSrc: `/flyers-images/${encodeURIComponent("QuickBite launch.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-quickbite-launch")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-quickbite-launch.webp",
     href: "/app/templates/uploaded-quickbite-launch",
   },
   {
     id: "uploaded-ajoyo",
     title: "Celebration Flyer",
     category: "Events",
-    imageSrc: `/flyers-images/${encodeURIComponent("\u00C0J\u1ECCY\u1ECC\u0300 \u00CCB\u00C1\u1E62EP\u1ECC\u0300.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-ajoyo")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-ajoyo.webp",
     href: "/app/templates/uploaded-ajoyo",
   },
   {
     id: "uploaded-dinner-award",
     title: "Dinner Award Flyer",
     category: "Events",
-    imageSrc: `/flyers-images/${encodeURIComponent("Dinner and Award Night Main flyer.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-dinner-award")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-dinner-award.webp",
     href: "/app/templates/uploaded-dinner-award",
   },
   {
     id: "uploaded-solar-energy",
     title: "Solar Energy Flyer",
     category: "Business",
-    imageSrc: `/flyers-images/${encodeURIComponent("Solar Energy.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-solar-energy")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-solar-energy.webp",
     href: "/app/templates/uploaded-solar-energy",
   },
 ];
@@ -97,35 +101,35 @@ const POPULAR_DESIGNS: PopularDesign[] = [
     id: "popular-food-app",
     title: "Food App Flyer",
     category: "Food",
-    imageSrc: `/flyers-images/${encodeURIComponent("QuickBite.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-quickbite")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-quickbite.webp",
     href: "/app/templates/uploaded-quickbite",
   },
   {
     id: "popular-summit",
     title: "Summit Flyer",
     category: "Business",
-    imageSrc: `/flyers-images/${encodeURIComponent("Programme.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-programme")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-programme.webp",
     href: "/app/templates/uploaded-programme",
   },
   {
     id: "popular-solar",
     title: "Solar Flyer",
     category: "Business",
-    imageSrc: `/flyers-images/${encodeURIComponent("Solar Energy.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-solar-energy")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-solar-energy.webp",
     href: "/app/templates/uploaded-solar-energy",
   },
   {
     id: "popular-inverter",
     title: "Inverter Flyer",
     category: "Business",
-    imageSrc: `/flyers-images/${encodeURIComponent("Solar Supply.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-solar-supply")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-solar-supply.webp",
     href: "/app/templates/uploaded-solar-supply",
   },
   {
     id: "popular-dinner-award",
     title: "Dinner Award Flyer",
     category: "Events",
-    imageSrc: `/flyers-images/${encodeURIComponent("Dinner and Award Night Main flyer.png")}`,
+    imageSrc: getUploadedFlyerTemplateEntry("uploaded-dinner-award")?.thumbnailSrc ?? "/flyers-thumbs/uploaded-dinner-award.webp",
     href: "/app/templates/uploaded-dinner-award",
   },
 ];
@@ -262,10 +266,11 @@ export function ReturningUserHome({
     () => parseFavoriteIds(favoritesRaw),
     [favoritesRaw],
   );
+  const [optimisticFavorites, setOptimisticFavorites] = React.useState<Record<string, boolean>>({});
   const [busyFlyerId, setBusyFlyerId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
-  const toggleFavorite = React.useCallback((flyerId: string) => {
+  const toggleLocalFavorite = React.useCallback((flyerId: string) => {
     const current = parseFavoriteIds(readFavoritesSnapshot());
     const next = current.includes(flyerId)
       ? current.filter((id) => id !== flyerId)
@@ -277,6 +282,33 @@ export function ReturningUserHome({
       // Ignore storage write errors in restricted browsers.
     }
   }, []);
+
+  const isFavorite = React.useCallback(
+    (id: string) => {
+      const matched = flyers.find((flyer) => flyer.id === id);
+      if (matched) {
+        return optimisticFavorites[id] !== undefined
+          ? optimisticFavorites[id]!
+          : matched.isFavorite;
+      }
+      return favoriteIds.includes(id);
+    },
+    [favoriteIds, flyers, optimisticFavorites],
+  );
+
+  async function toggleFlyerFavorite(flyer: FlyerListItem) {
+    const current =
+      optimisticFavorites[flyer.id] !== undefined
+        ? optimisticFavorites[flyer.id]!
+        : flyer.isFavorite;
+    const next = !current;
+    setOptimisticFavorites((prev) => ({ ...prev, [flyer.id]: next }));
+    const result = await toggleFlyerFavoriteAction(flyer.id, next);
+    if (!result.ok) {
+      setOptimisticFavorites((prev) => ({ ...prev, [flyer.id]: current }));
+      setActionError(result.error.message);
+    }
+  }
 
   const filterOptions = React.useMemo(
     () => buildFilterOptions(templates),
@@ -404,7 +436,7 @@ export function ReturningUserHome({
           {flyers.length === 0 ? (
             <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {SAMPLE_RECENT_FLYERS.map((sample) => {
-                const isFavorite = favoriteIds.includes(sample.id);
+                const saved = isFavorite(sample.id);
 
                 return (
                   <FlyerCard
@@ -418,19 +450,24 @@ export function ReturningUserHome({
                     overlay={
                       <button
                         type="button"
-                        aria-pressed={isFavorite}
+                        aria-pressed={saved}
                         aria-label={
-                          isFavorite
-                            ? `Remove ${sample.title} from favorites`
-                            : `Save ${sample.title} to favorites`
+                          saved
+                            ? `Remove ${sample.title} from browser bookmarks`
+                            : `Bookmark ${sample.title} on this device`
                         }
-                        onClick={() => toggleFavorite(sample.id)}
+                        title={
+                          saved
+                            ? "Saved on this device"
+                            : "Bookmark template on this device"
+                        }
+                        onClick={() => toggleLocalFavorite(sample.id)}
                         className="absolute right-3.5 top-3.5 z-[2] inline-flex size-8 items-center justify-center rounded-full border border-surface bg-background text-foreground shadow-1 transition-transform duration-150 hover:bg-surface active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Heart
                           className={cn(
                             "size-4",
-                            isFavorite && "fill-current text-danger-text",
+                            saved && "fill-current text-danger-text",
                           )}
                           strokeWidth={1.75}
                         />
@@ -468,7 +505,7 @@ export function ReturningUserHome({
           ) : (
             <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {flyers.slice(0, 8).map((flyer) => {
-                const isFavorite = favoriteIds.includes(flyer.id);
+                const saved = isFavorite(flyer.id);
                 const isBusy = busyFlyerId === flyer.id;
                 const fallbackPreviewUrl = `/api/templates/${flyer.template_id}/preview?format=${flyer.format}`;
                 const flyerCategory =
@@ -489,19 +526,19 @@ export function ReturningUserHome({
                     overlay={
                       <button
                         type="button"
-                        aria-pressed={isFavorite}
+                        aria-pressed={saved}
                         aria-label={
-                          isFavorite
+                          saved
                             ? `Remove ${flyer.title} from favorites`
                             : `Save ${flyer.title} to favorites`
                         }
-                        onClick={() => toggleFavorite(flyer.id)}
+                        onClick={() => void toggleFlyerFavorite(flyer)}
                         className="absolute right-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-full border border-surface bg-background text-foreground shadow-1 transition-transform duration-150 hover:bg-surface active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Heart
                           className={cn(
                             "size-4",
-                            isFavorite && "fill-current text-danger-text",
+                            saved && "fill-current text-danger-text",
                           )}
                           strokeWidth={1.75}
                         />

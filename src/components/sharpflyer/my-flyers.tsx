@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Eye,
   FileEdit,
+  Heart,
   LayoutGrid,
   List,
   Loader2,
@@ -33,6 +34,7 @@ import {
   duplicateFlyerAction,
   getFlyerDownloadUrlAction,
   renameFlyerAction,
+  toggleFlyerFavoriteAction,
 } from "@/app/actions/flyers";
 import { FlyerCard } from "@/components/sharpflyer/flyer-card";
 import { Button } from "@/components/ui/button";
@@ -189,6 +191,7 @@ export function MyFlyers({
     Record<string, { title: string; updated_at: string }>
   >({});
   const [optimisticDeletedIds, setOptimisticDeletedIds] = React.useState<string[]>([]);
+  const [optimisticFavorites, setOptimisticFavorites] = React.useState<Record<string, boolean>>({});
 
   const flyers = React.useMemo(
     () =>
@@ -196,11 +199,15 @@ export function MyFlyers({
         .filter((item) => !optimisticDeletedIds.includes(item.id))
         .map((item) => {
           const renamed = optimisticRenames[item.id];
+          const isFavorite =
+            optimisticFavorites[item.id] !== undefined
+              ? optimisticFavorites[item.id]!
+              : item.isFavorite;
           return renamed
-            ? { ...item, title: renamed.title, updated_at: renamed.updated_at }
-            : item;
+            ? { ...item, title: renamed.title, updated_at: renamed.updated_at, isFavorite }
+            : { ...item, isFavorite };
         }),
-    [initialFlyers, optimisticDeletedIds, optimisticRenames],
+    [initialFlyers, optimisticDeletedIds, optimisticFavorites, optimisticRenames],
   );
 
   const [query, setQuery] = React.useState(initialFilters.query);
@@ -305,6 +312,23 @@ export function MyFlyers({
     setStatusFilter("all");
     setFormatFilter("all");
     setPage(1);
+  }
+
+  async function handleToggleFavorite(flyer: FlyerLibraryItem) {
+    const next = !flyer.isFavorite;
+    setOptimisticFavorites((prev) => ({ ...prev, [flyer.id]: next }));
+    try {
+      const result = await toggleFlyerFavoriteAction(flyer.id, next);
+      if (!result.ok) {
+        setOptimisticFavorites((prev) => ({ ...prev, [flyer.id]: !next }));
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(next ? `Saved "${flyer.title}" to favorites` : `Removed "${flyer.title}" from favorites`);
+    } catch {
+      setOptimisticFavorites((prev) => ({ ...prev, [flyer.id]: !next }));
+      toast.error("Could not update favorites. Please try again.");
+    }
   }
 
   async function handleDownload(flyer: FlyerLibraryItem) {
@@ -832,6 +856,35 @@ export function MyFlyers({
                                 type="button"
                                 variant="ghost"
                                 size="icon-sm"
+                                aria-pressed={flyer.isFavorite}
+                                onClick={() => void handleToggleFavorite(flyer)}
+                                aria-label={
+                                  flyer.isFavorite
+                                    ? `Remove ${flyer.title} from favorites`
+                                    : `Save ${flyer.title} to favorites`
+                                }
+                                className="hidden sm:inline-flex"
+                              >
+                                <Heart
+                                  className={cn(
+                                    "size-4",
+                                    flyer.isFavorite && "fill-current text-danger-text",
+                                  )}
+                                  strokeWidth={1.75}
+                                />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {flyer.isFavorite ? "Remove from favorites" : "Save to favorites"}
+                            </TooltipContent>
+                          </Tooltip>
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 onClick={() => setPreviewFlyer(flyer)}
                                 aria-label={`Preview ${flyer.title}`}
                                 className="hidden sm:inline-flex"
@@ -943,6 +996,25 @@ export function MyFlyers({
                         <StatusBadge status={flyer.status} compact />
                       </div>
                       <div className="absolute right-3 top-3 z-[2] flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={flyer.isFavorite}
+                          aria-label={
+                            flyer.isFavorite
+                              ? `Remove ${flyer.title} from favorites`
+                              : `Save ${flyer.title} to favorites`
+                          }
+                          onClick={() => void handleToggleFavorite(flyer)}
+                          className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-1 transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <Heart
+                            className={cn(
+                              "size-4",
+                              flyer.isFavorite && "fill-current text-danger-text",
+                            )}
+                            strokeWidth={1.75}
+                          />
+                        </button>
                         <button
                           type="button"
                           aria-label={`Quick preview ${flyer.title}`}

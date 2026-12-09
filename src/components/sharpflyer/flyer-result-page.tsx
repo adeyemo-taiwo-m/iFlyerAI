@@ -46,6 +46,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  LEGACY_BRAND_SHOWCASE,
   UPLOADED_FLYER_TEMPLATES,
   getUploadedFlyerAsset,
   type UploadedFlyerCatalogEntry,
@@ -147,6 +148,7 @@ export function FlyerResultPage({
   template,
   initialPreviewUrl,
   initialPreviewAssetId = null,
+  initialVersions = [],
   brand,
   brandLogoUrl,
   initialProductPhotos,
@@ -155,6 +157,13 @@ export function FlyerResultPage({
   template: Template;
   initialPreviewUrl: string | null;
   initialPreviewAssetId?: string | null;
+  initialVersions?: Array<{
+    id: string;
+    number: number;
+    assetId: string | null;
+    imageUrl: string | null;
+    content: FlyerContent;
+  }>;
   brand: BrandProfileRow | null;
   brandLogoUrl: string | null;
   initialProductPhotos: Array<{ assetId: string; url: string }>;
@@ -171,7 +180,7 @@ export function FlyerResultPage({
   } = useAppShell();
 
   const templateAsset = getUploadedFlyerAsset(template.meta.id);
-  const fallbackImageUrl = templateAsset?.imageSrc ?? "/flyers-images/brand-flyer.png";
+  const fallbackImageUrl = templateAsset?.previewSrc ?? LEGACY_BRAND_SHOWCASE.previewSrc;
   const initialCanvasUrl = initialPreviewUrl ?? fallbackImageUrl;
   const initialPromotion = (flyer.content.body ?? flyer.content.offer ?? flyer.content.headline ?? "").slice(
     0,
@@ -192,18 +201,36 @@ export function FlyerResultPage({
     buildPreviewSignature(flyer.content, initialPromotion, initialApplyBrandKit),
   );
 
-  const [versions, setVersions] = React.useState<FlyerVersionItem[]>(() => [
-    {
-      id: "v1",
-      number: 1,
-      assetId: initialPreviewAssetId,
-      imageUrl: initialCanvasUrl,
-      promotionText: initialPromotion,
-      content: flyer.content,
-      applyBrandKit: initialApplyBrandKit,
-    },
-  ]);
-  const [activeVersionId, setActiveVersionId] = React.useState("v1");
+  const [versions, setVersions] = React.useState<FlyerVersionItem[]>(() => {
+    if (initialVersions.length > 0) {
+      return initialVersions.map((version) => ({
+        id: version.id,
+        number: version.number,
+        assetId: version.assetId,
+        imageUrl: version.imageUrl ?? initialCanvasUrl,
+        promotionText: (version.content.body ?? version.content.offer ?? version.content.headline ?? "").slice(
+          0,
+          PROMOTION_MAX_LENGTH,
+        ),
+        content: version.content,
+        applyBrandKit: Boolean(brand && version.content.businessName === brand.business_name),
+      }));
+    }
+    return [
+      {
+        id: "v1",
+        number: 1,
+        assetId: initialPreviewAssetId,
+        imageUrl: initialCanvasUrl,
+        promotionText: initialPromotion,
+        content: flyer.content,
+        applyBrandKit: initialApplyBrandKit,
+      },
+    ];
+  });
+  const [activeVersionId, setActiveVersionId] = React.useState(() =>
+    initialVersions.length > 0 ? initialVersions[initialVersions.length - 1]!.id : "v1",
+  );
   const [zoom, setZoom] = React.useState(100);
 
   const [photos, setPhotos] = React.useState<ResultPhotoItem[]>(() => {
@@ -503,6 +530,8 @@ export function FlyerResultPage({
       applyBrandKit,
       description: promotionText,
       title,
+      productImageAssetIds: content.productImageAssetIds,
+      generateInitialPreview: true,
     });
     setSwitchingTemplateId(null);
 
@@ -546,21 +575,12 @@ export function FlyerResultPage({
     const refinementPrompt = aiPrompt.trim();
     let res: Awaited<ReturnType<typeof generateFlyerPreviewAction>>;
     try {
-      const renderPromise = generateFlyerPreviewAction(
+      res = await generateFlyerPreviewAction(
         flyer.id,
         parsed.data,
         correlationId,
         refinementPrompt ? { refinementPrompt } : undefined,
       );
-      if (refinementPrompt) {
-        const [actionRes] = await Promise.all([
-          renderPromise,
-          new Promise((resolve) => window.setTimeout(resolve, 850)),
-        ]);
-        res = actionRes;
-      } else {
-        res = await renderPromise;
-      }
     } catch {
       if (requestId !== generationRequestRef.current) return;
       setGenerating(false);
@@ -583,28 +603,28 @@ export function FlyerResultPage({
     const previewUrl = res.value.previewUrl;
     const previewAssetId = res.value.previewAssetId;
     const nextWarnings = res.value.warnings;
+    const persistedContent = res.value.flyer.content;
 
     setGenerating(false);
     setPendingUpdate(null);
 
-    const nextNumber = versions.length + 1;
     const nextVersion: FlyerVersionItem = {
-      id: `v${nextNumber}-${Date.now()}`,
-      number: nextNumber,
+      id: res.value.version.id,
+      number: res.value.version.version_number,
       assetId: previewAssetId,
       imageUrl: previewUrl,
       promotionText,
-      content: parsed.data,
+      content: persistedContent,
       applyBrandKit,
     };
 
-    setContent(parsed.data);
+    setContent(persistedContent);
     setVersions((previous) => [...previous, nextVersion]);
     setActiveVersionId(nextVersion.id);
     setWarnings(nextWarnings);
     setAiPrompt("");
-    setLastGeneratedSignature(buildPreviewSignature(parsed.data, promotionText, applyBrandKit));
-    toast.success(`Flyer updated to V${nextNumber}`);
+    setLastGeneratedSignature(buildPreviewSignature(persistedContent, promotionText, applyBrandKit));
+    toast.success(`Flyer updated to V${res.value.version.version_number}`);
   }
 
   function handleCancelGeneration() {
@@ -1233,9 +1253,16 @@ export function FlyerResultPage({
                 >
                   <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-[10px] bg-surface">
                     <img
-                      src={entry.imageSrc}
+                      src={entry.thumbnailSrc}
                       alt={entry.alt}
-                      className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.02]"
+                      width={480}
+                      height={600}
+                      loading="lazy"
+                      decoding="async"
+                      className={cn(
+                        "h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.02]",
+                        entry.objectPositionClass,
+                      )}
                     />
                     {selected && (
                       <span className="absolute right-2 top-2 inline-flex size-6 items-center justify-center rounded-full bg-brand text-brand-foreground">

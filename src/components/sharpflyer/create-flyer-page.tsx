@@ -13,10 +13,15 @@ import {
   Palette,
   Plus,
   Sparkles,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDesignAction as createDesignAction } from "@/app/actions/flyers";
+import {
+  confirmAssetUploadAction,
+  requestAssetUploadAction,
+  useDesignAction as createDesignAction,
+} from "@/app/actions/flyers";
 import { FlyerCreationLoading } from "@/components/sharpflyer/flyer-creation-loading";
 import { TemplatePickerModal } from "@/components/sharpflyer/template-picker-modal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -30,7 +35,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  computeTemplateDefinitionHash,
   createUploadedFlyerTemplate,
+  getUploadedFlyerTemplateEntry,
+  LEGACY_BRAND_SHOWCASE,
   UPLOADED_FLYER_TEMPLATES,
 } from "@/lib/uploaded-flyer-catalog";
 import { cn } from "@/lib/utils";
@@ -42,6 +50,7 @@ type InspirationCard = {
   image: string;
   alt: string;
   templateId: string;
+  objectPositionClass?: string;
 };
 
 type PhotoAttachment = {
@@ -49,26 +58,31 @@ type PhotoAttachment = {
   src: string;
   alt: string;
   objectPosition?: string;
+  file: File;
+  assetId?: string;
 };
 
 const INSPIRATION_CARDS: InspirationCard[] = [
   {
     title: "Perfume Flyer",
-    image: "/flyers-images/brand-flyer.png",
+    image: LEGACY_BRAND_SHOWCASE.thumbnailSrc,
     alt: "Perfume promotion flyer inspiration",
     templateId: "uploaded-brand-showcase",
+    objectPositionClass: LEGACY_BRAND_SHOWCASE.objectPositionClass,
   },
   {
     title: "Solar Flyer",
-    image: "/flyers-images/Solar Energy.png",
+    image: getUploadedFlyerTemplateEntry("uploaded-solar-energy")?.thumbnailSrc ?? LEGACY_BRAND_SHOWCASE.thumbnailSrc,
     alt: "Solar promotion flyer inspiration",
     templateId: "uploaded-solar-energy",
+    objectPositionClass: getUploadedFlyerTemplateEntry("uploaded-solar-energy")?.objectPositionClass ?? "object-center",
   },
   {
     title: "Dinner Award Flyer",
-    image: "/flyers-images/Dinner and Award Night Main flyer.png",
+    image: getUploadedFlyerTemplateEntry("uploaded-dinner-award")?.thumbnailSrc ?? LEGACY_BRAND_SHOWCASE.thumbnailSrc,
     alt: "Dinner and award event flyer inspiration",
     templateId: "uploaded-dinner-award",
+    objectPositionClass: getUploadedFlyerTemplateEntry("uploaded-dinner-award")?.objectPositionClass ?? "object-center",
   },
 ];
 
@@ -84,8 +98,13 @@ const FALLBACK_TEMPLATES: TemplateSummary[] = UPLOADED_FLYER_TEMPLATES.map((entr
     formats: Object.keys(template.formats) as FlyerFormat[],
     palettes: template.palettes,
     license: template.meta.license,
-    definitionHash: `uploaded:${template.meta.id}@${template.meta.version}`,
-    imageSrc: encodeURI(entry.imageSrc),
+    definitionHash: computeTemplateDefinitionHash(template, entry.assetPath),
+    imageSrc: encodeURI(entry.thumbnailSrc),
+    thumbnailSrc: encodeURI(entry.thumbnailSrc),
+    previewSrc: encodeURI(entry.previewSrc),
+    objectPositionClass: entry.objectPositionClass,
+    naturalWidth: entry.naturalWidth,
+    naturalHeight: entry.naturalHeight,
   };
 });
 
@@ -136,18 +155,47 @@ export function CreateFlyerPage({
 
   function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
-    setPhotos((current) => [
-      ...current,
-      {
-        id: `uploaded-${file.name}-${file.lastModified}`,
-        src: URL.createObjectURL(file),
-        alt: file.name,
-      },
-    ]);
+    const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error("Upload a PNG, JPG, or WebP photo.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Photo is too large. Upload a file up to 10 MB.");
+      return;
+    }
+
+    setPhotos((current) => {
+      if (current.length >= 8) {
+        toast.error("You can attach up to 8 photos.");
+        return current;
+      }
+      return [
+        ...current,
+        {
+          id: `uploaded-${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 6)}`,
+          src: URL.createObjectURL(file),
+          alt: file.name,
+          file,
+        },
+      ];
+    });
     setPhotoName(file.name);
-    event.target.value = "";
+  }
+
+  function handleRemovePhoto(photoId: string) {
+    setPhotos((current) => {
+      const target = current.find((item) => item.id === photoId);
+      if (target?.src.startsWith("blob:")) {
+        URL.revokeObjectURL(target.src);
+      }
+      const next = current.filter((item) => item.id !== photoId);
+      if (next.length === 0) setPhotoName(null);
+      return next;
+    });
   }
 
   const cancelCreation = React.useCallback(() => {
@@ -168,14 +216,46 @@ export function CreateFlyerPage({
     setCreationLoadingOpen(true);
 
     try {
-      const [result] = await Promise.all([
-        createDesignAction({
-          templateId: selectedTemplateId,
-          applyBrandKit,
-          description,
-        }),
-        new Promise((resolve) => window.setTimeout(resolve, 1_100)),
-      ]);
+      const productImageAssetIds: string[] = [];
+      for (const photo of photos) {
+        if (photo.assetId) {
+          productImageAssetIds.push(photo.assetId);
+          continue;
+        }
+
+        const request = await requestAssetUploadAction({
+          kind: "product_image",
+          fileName: photo.file.name,
+          mimeType: photo.file.type as "image/png" | "image/jpeg" | "image/webp",
+          sizeBytes: photo.file.size,
+        });
+        if (!request.ok) throw new Error(request.error.message);
+
+        const uploadResponse = await fetch(request.value.uploadUrl, {
+          method: "PUT",
+          body: photo.file,
+          headers: { "Content-Type": photo.file.type },
+        });
+        if (!uploadResponse.ok) throw new Error("Photo upload could not be completed.");
+
+        const confirmed = await confirmAssetUploadAction(request.value.uploadId);
+        if (!confirmed.ok) throw new Error(confirmed.error.message);
+        const confirmedId = confirmed.value.asset.id;
+        productImageAssetIds.push(confirmedId);
+        setPhotos((current) =>
+          current.map((item) =>
+            item.id === photo.id ? { ...item, assetId: confirmedId } : item,
+          ),
+        );
+      }
+
+      const result = await createDesignAction({
+        templateId: selectedTemplateId,
+        applyBrandKit,
+        description,
+        productImageAssetIds,
+        generateInitialPreview: true,
+      });
 
       if (requestId !== creationRequestRef.current) return;
       if (!result.ok) {
@@ -187,11 +267,15 @@ export function CreateFlyerPage({
 
       setCreationPhase("opening");
       router.push(`/app/create/${result.value.draftId}`);
-    } catch {
+    } catch (caughtError) {
       if (requestId !== creationRequestRef.current) return;
       setCreationLoadingOpen(false);
       setCreationPhase("creating");
-      setError("We could not start this flyer. Try again.");
+      setError(
+        caughtError instanceof Error && caughtError.message
+          ? caughtError.message
+          : "We could not start this flyer. Try again.",
+      );
       setSubmitting(false);
     }
   }
@@ -245,8 +329,13 @@ export function CreateFlyerPage({
                     <img
                       src={card.image}
                       alt={card.alt}
+                      width={480}
+                      height={600}
+                      loading="lazy"
+                      decoding="async"
                       className={cn(
                         "h-full w-full object-cover content-image-edge",
+                        card.objectPositionClass ?? "object-center",
                         selected ? "rounded-[10px]" : "rounded-[12px]",
                         card.templateId === "uploaded-brand-showcase" && "hue-rotate-[100deg] saturate-75",
                       )}
@@ -347,19 +436,32 @@ export function CreateFlyerPage({
               placeholder="e.g., 30% off weekend skincare sale at Glow Studio, Friday to Sunday. Highlight free delivery on orders over ₦20,000."
               className="min-h-[112px] resize-none rounded-none border-0 bg-transparent px-4 py-4 text-[16px] leading-[1.45] placeholder:text-[16px] focus-visible:border-0 focus-visible:ring-0 md:px-5 md:py-5"
             />
-            <div className="mx-4 mb-1 flex gap-2 overflow-hidden md:mx-5">
-              {photos.map((photo) => (
-                <span key={photo.id} className="relative size-[60px] shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={photo.src}
-                    alt={photo.alt}
-                    className="h-full w-full scale-[2.5] object-cover"
-                    style={{ objectPosition: photo.objectPosition }}
-                  />
-                </span>
-              ))}
-            </div>
+            {photos.length > 0 && (
+              <div className="mx-4 mb-2 flex flex-wrap gap-2 md:mx-5">
+                {photos.map((photo) => (
+                  <span
+                    key={photo.id}
+                    className="group relative size-[60px] shrink-0 overflow-hidden rounded-[10px] border border-border/60 bg-surface-2"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photo.src}
+                      alt={photo.alt}
+                      className="h-full w-full object-cover"
+                      style={{ objectPosition: photo.objectPosition }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Remove ${photo.alt}`}
+                      onClick={() => handleRemovePhoto(photo.id)}
+                      className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground/80 text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                      <X className="size-3" strokeWidth={2.2} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="mx-4 flex items-center justify-between border-t border-border py-3 md:mx-5">
               <div>
                 <input
