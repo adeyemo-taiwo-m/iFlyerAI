@@ -8,29 +8,28 @@ import { deleteAccountAction, updateThemeAction } from "@/app/actions/account";
 import { signOutAction } from "@/app/actions/flyers";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-
-type ThemeChoice = "light";
-
-function applyThemeChoice() {
-  document.documentElement.classList.remove("dark");
-  document.documentElement.dataset.theme = "light";
-  localStorage.setItem("sharpflyer-theme", "light");
-}
+import { useAppShell } from "@/components/sharpflyer/app-shell";
+import { applyThemeChoice } from "@/lib/theme";
 
 export default function AccountSettingsPage() {
-  const [theme, setTheme] = React.useState<ThemeChoice>("light");
+  const { themePreference: theme, setThemePreference } = useAppShell();
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState(false);
 
   function handleThemeChange(value: string) {
-    if (value === "light") {
-      setTheme("light");
-      applyThemeChoice();
+    if (value === "light" || value === "dark" || value === "system") {
+      const previous = theme;
+      setThemePreference(value);
+      applyThemeChoice(value);
       setMessage(null);
       setError(null);
-      void updateThemeAction("light").then((result) => {
-        if (!result.ok) setError(result.error.message);
+      void updateThemeAction(value).then((result) => {
+        if (!result.ok) {
+          setThemePreference(previous);
+          applyThemeChoice(previous);
+          setError(result.error.message);
+        }
         else setMessage("Theme preference saved.");
       });
     }
@@ -70,6 +69,8 @@ export default function AccountSettingsPage() {
             className="bg-background"
           >
             <ToggleGroupItem value="light">Light</ToggleGroupItem>
+            <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+            <ToggleGroupItem value="system">System</ToggleGroupItem>
           </ToggleGroup>
         </div>
       </section>

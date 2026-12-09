@@ -111,7 +111,7 @@ export async function ensureUserBootstrapped(
     profileRes = serviceRepo.insertProfile({
       id: user.id,
       onboarding_state: "not_started",
-      theme_preference: "light",
+      theme_preference: "system",
       is_admin: false,
       starter_credits_granted: false,
     });

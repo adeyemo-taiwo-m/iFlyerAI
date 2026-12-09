@@ -30,6 +30,7 @@ export default async function AuthenticatedAppLayout({
       initialBalance={initialBalance}
       userEmail={authRes.value.user.email}
       accountName={accountName}
+      initialTheme={authRes.value.profile.theme_preference}
       needsOnboarding={authRes.value.profile.onboarding_state === "not_started"}
     >
       {children}

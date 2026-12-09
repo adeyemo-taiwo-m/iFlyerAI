@@ -35,9 +35,11 @@ export const metadata: Metadata = {
 
 const themeScript = `(() => {
   try {
-    document.documentElement.classList.remove("dark");
-    document.documentElement.dataset.theme = "light";
-    localStorage.setItem("sharpflyer-theme", "light");
+    const stored = localStorage.getItem("sharpflyer-theme");
+    const choice = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+    const resolved = choice === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : choice === "system" ? "light" : choice;
+    document.documentElement.classList.toggle("dark", resolved === "dark");
+    document.documentElement.dataset.theme = choice;
   } catch {}
 })()`;
 
@@ -47,7 +49,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en-NG" data-theme="light" className={inter.variable} suppressHydrationWarning>
+    <html lang="en-NG" data-theme="system" className={inter.variable} suppressHydrationWarning>
       <head>
         <Script id="sharpflyer-theme" strategy="beforeInteractive">
           {themeScript}

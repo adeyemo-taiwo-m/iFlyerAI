@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CreditCard,
@@ -23,6 +23,7 @@ import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { IFlyerAILogo } from "@/components/sharpflyer/logo";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
+import { applyThemeChoice, type ThemeChoice } from "@/lib/theme";
 
 export type AutoSaveStatus = "idle" | "saving" | "saved";
 
@@ -34,6 +35,8 @@ type AppShellContextValue = {
   creditSheetOpen: boolean;
   setCreditSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
   openCreditSheet: () => void;
+  themePreference: ThemeChoice;
+  setThemePreference: React.Dispatch<React.SetStateAction<ThemeChoice>>;
 };
 
 const AppShellContext = React.createContext<AppShellContextValue | null>(null);
@@ -109,20 +112,43 @@ export function AppShell({
   initialBalance,
   userEmail,
   accountName,
+  initialTheme = "system",
+  needsOnboarding = false,
   isAuthenticated = true,
   children,
 }: {
   initialBalance: number;
   userEmail: string;
   accountName?: string | null;
+  initialTheme?: ThemeChoice;
   needsOnboarding?: boolean;
   isAuthenticated?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "/app";
+  const router = useRouter();
   const [creditBalance, setCreditBalance] = React.useState(initialBalance);
   const [autoSaveStatus, setAutoSaveStatus] = React.useState<AutoSaveStatus>("idle");
   const [creditSheetOpen, setCreditSheetOpen] = React.useState(false);
+  const [themePreference, setThemePreference] = React.useState<ThemeChoice>(initialTheme);
+
+  React.useEffect(() => {
+    applyThemeChoice(themePreference);
+  }, [themePreference]);
+
+  React.useEffect(() => {
+    if (themePreference !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => applyThemeChoice("system", false);
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, [themePreference]);
+
+  React.useEffect(() => {
+    if (needsOnboarding && pathname !== "/app/onboarding") {
+      router.replace("/app/onboarding");
+    }
+  }, [needsOnboarding, pathname, router]);
 
   const { title, backHref, isEditor } = resolvePageTitle(pathname);
   const displayName = accountName?.trim() || userEmail.split("@")[0] || "Account";
@@ -143,9 +169,20 @@ export function AppShell({
         creditSheetOpen,
         setCreditSheetOpen,
         openCreditSheet,
+        themePreference,
+        setThemePreference,
       }}
     >
-      {isEditor ? (
+      {needsOnboarding && pathname !== "/app/onboarding" ? (
+        <div className="flex min-h-dvh items-center justify-center bg-background px-5 text-center">
+          <p className="text-body text-muted-foreground">Let’s get your Brand Kit ready first…</p>
+        </div>
+      ) : pathname === "/app/onboarding" ? (
+        <div className="flex min-h-dvh w-full flex-col bg-background text-foreground">
+          <Toaster />
+          <main className="flex min-h-dvh flex-1 flex-col">{children}</main>
+        </div>
+      ) : isEditor ? (
         <div className="flex min-h-dvh w-full flex-col bg-result-canvas text-foreground">
           <Toaster />
           <main className="flex min-h-dvh flex-1 flex-col">{children}</main>
