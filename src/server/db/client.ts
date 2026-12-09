@@ -12,6 +12,7 @@ import type {
   CreditLedgerRow,
   FlyerRow,
   FlyerVersionRow,
+  FavoriteFlyerRow,
   PaymentRow,
   ProfileRow,
   RenderJobRow,
@@ -32,6 +33,7 @@ export type CoreDataStoreState = {
   assets: Map<string, AssetRow>;
   flyers: Map<string, FlyerRow>;
   flyerVersions: Map<string, FlyerVersionRow>;
+  favoriteFlyers: Map<string, FavoriteFlyerRow>;
   creditLedger: CreditLedgerRow[];
   payments: Map<string, PaymentRow>;
   subscriptions: Map<string, SubscriptionRow>;
@@ -51,6 +53,7 @@ export function createCoreDataStoreState(): CoreDataStoreState {
     assets: new Map(),
     flyers: new Map(),
     flyerVersions: new Map(),
+    favoriteFlyers: new Map(),
     creditLedger: [],
     payments: new Map(),
     subscriptions: new Map(),
@@ -380,7 +383,34 @@ export class CoreRepository {
     const allowed = forbidCrossUser(this.actor, existing.user_id);
     if (!allowed.ok) return allowed;
     this.state.flyers.delete(flyerId);
+    this.state.favoriteFlyers.delete(`${existing.user_id}:${flyerId}`);
     return ok({ ...existing });
+  }
+
+  setFlyerFavorite(flyerId: string, favorite: boolean): Result<boolean, AppError> {
+    const flyer = this.state.flyers.get(flyerId);
+    if (!flyer) return err(createAppError("NOT_FOUND", "We could not find that flyer."));
+    const allowed = forbidCrossUser(this.actor, flyer.user_id);
+    if (!allowed.ok) return allowed;
+    const key = `${flyer.user_id}:${flyerId}`;
+    if (favorite) {
+      this.state.favoriteFlyers.set(key, {
+        user_id: flyer.user_id,
+        flyer_id: flyerId,
+        created_at: this.state.favoriteFlyers.get(key)?.created_at ?? nowIso(),
+      });
+    } else {
+      this.state.favoriteFlyers.delete(key);
+    }
+    return ok(favorite);
+  }
+
+  isFlyerFavorite(flyerId: string): Result<boolean, AppError> {
+    const flyer = this.state.flyers.get(flyerId);
+    if (!flyer) return err(createAppError("NOT_FOUND", "We could not find that flyer."));
+    const allowed = forbidCrossUser(this.actor, flyer.user_id);
+    if (!allowed.ok) return allowed;
+    return ok(this.state.favoriteFlyers.has(`${flyer.user_id}:${flyerId}`));
   }
 
   // --- flyer_versions (immutable snapshots; server-only insert, user select own) ---
@@ -394,6 +424,7 @@ export class CoreRepository {
     }
     const row: FlyerVersionRow = {
       ...input,
+      preview_asset_id: input.preview_asset_id ?? null,
       id: input.id ?? randomUUID(),
       created_at: nowIso(),
     };

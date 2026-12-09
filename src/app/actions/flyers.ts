@@ -33,6 +33,7 @@ import {
   type FlyerDownloadLink,
   type PreviewRenderResult,
 } from "@/server/flyers";
+import { CoreRepository, getDefaultCoreDataStoreState } from "@/server/db/client";
 import type { AssetRow, FlyerRow } from "@/types/database";
 import type { FlyerListItem } from "@/server/flyers";
 import type { RenderIssue } from "@/types/render";
@@ -119,9 +120,17 @@ export async function useDesignAction(input: {
   applyBrandKit?: boolean;
   description?: string;
   title?: string;
+  productImageAssetIds?: string[];
+  generateInitialPreview?: boolean;
 }): Promise<Result<{ draftId: string }, AppError>> {
-  const draftRes = await createDraftFromTemplate(input);
+  const { generateInitialPreview, ...draftInput } = input;
+  const draftRes = await createDraftFromTemplate(draftInput);
   if (!draftRes.ok) return draftRes;
+
+  if (generateInitialPreview) {
+    await requestPreviewRender(draftRes.value.id, draftRes.value.content);
+  }
+
   return ok({ draftId: draftRes.value.id });
 }
 
@@ -188,6 +197,20 @@ export async function deleteFlyerAction(flyerId: string): Promise<Result<true, A
 
 export async function listUserFlyersAction(): Promise<Result<FlyerListItem[], AppError>> {
   return listUserFlyers();
+}
+
+export async function toggleFlyerFavoriteAction(
+  flyerId: string,
+  favorite: boolean,
+): Promise<Result<boolean, AppError>> {
+  const authRes = await requireUser();
+  if (!authRes.ok) return authRes;
+  const state = getDefaultCoreDataStoreState();
+  const repo = new CoreRepository(
+    { role: "authenticated", userId: authRes.value.user.id },
+    state,
+  );
+  return repo.setFlyerFavorite(flyerId, favorite);
 }
 
 export async function getFlyerDownloadUrlAction(

@@ -166,6 +166,9 @@ export async function deleteAccount(options: AccountServiceOptions = {}): Promis
   for (const [flyerId, flyer] of state.flyers.entries()) {
     if (flyer.user_id === userId) state.flyers.delete(flyerId);
   }
+  for (const [favoriteKey, favorite] of state.favoriteFlyers.entries()) {
+    if (favorite.user_id === userId) state.favoriteFlyers.delete(favoriteKey);
+  }
   for (const [paymentId, payment] of state.payments.entries()) {
     if (payment.user_id === userId) state.payments.delete(paymentId);
   }

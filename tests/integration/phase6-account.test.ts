@@ -10,7 +10,7 @@ import {
 } from "@/server/account";
 import { createDraftFromTemplate, deleteFlyer, duplicateFlyer, listUserFlyers } from "@/server/flyers";
 import { getBalance } from "@/server/credits";
-import { createCoreDataStoreState } from "@/server/db/client";
+import { CoreRepository, createCoreDataStoreState } from "@/server/db/client";
 import { createStorageServiceState } from "@/server/storage";
 
 const USER = {
@@ -71,6 +71,34 @@ describe("Phase 6 account, brand, and flyer management", () => {
       expect(account.value.profile.business_type).toBe("solar");
       expect(account.value.brand?.business_name).toBe("Lagos Solar Hub");
     }
+  });
+
+  it("defaults new user profiles to system theme and persists account-level favorites", async () => {
+    const account = await getAccountData({ sessionUser: USER, state });
+    expect(account.ok).toBe(true);
+    if (account.ok) {
+      expect(account.value.profile.theme_preference).toBe("system");
+      expect(account.value.profile.onboarding_state).toBe("not_started");
+    }
+
+    const draft = await createDraftFromTemplate(
+      { templateId: "uploaded-solar-energy", format: "ig_post" },
+      { sessionUser: USER, state, storageState },
+    );
+    expect(draft.ok).toBe(true);
+    if (!draft.ok) return;
+
+    const repo = new CoreRepository({ role: "authenticated", userId: USER.id }, state);
+    expect(repo.setFlyerFavorite(draft.value.id, true)).toEqual({ ok: true, value: true });
+
+    const listed = await listUserFlyers({ sessionUser: USER, state, storageState });
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value[0]?.isFavorite).toBe(true);
+    }
+
+    await deleteFlyer(draft.value.id, { sessionUser: USER, state, storageState });
+    expect(state.favoriteFlyers.size).toBe(0);
   });
 
   it("can skip onboarding without creating a fake brand profile", async () => {

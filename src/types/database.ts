@@ -100,6 +100,12 @@ export type FlyerRow = {
   updated_at: string;
 };
 
+export type FavoriteFlyerRow = {
+  user_id: string;
+  flyer_id: string;
+  created_at: string;
+};
+
 export type FlyerVersionRow = {
   id: string;
   flyer_id: string;
@@ -110,6 +116,8 @@ export type FlyerVersionRow = {
   format: FlyerFormat;
   theme_id: string;
   content_snapshot: FlyerContent;
+  /** The preview generated for this immutable content snapshot, when one exists. */
+  preview_asset_id?: string | null;
   export_asset_id: string | null;
   source_asset_hash?: string | null;
   created_at: string;

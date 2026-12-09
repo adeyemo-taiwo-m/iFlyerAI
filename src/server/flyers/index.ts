@@ -5,13 +5,16 @@ import { z } from "zod";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import { extensionFromMimeType, sanitizeDownloadFilename } from "@/lib/formats";
+import { parsePriceInput } from "@/lib/money";
+import { normalizePhone } from "@/lib/phone";
 import {
   getUploadedFlyerAsset,
   getUploadedFlyerAssetByImageSrc,
   type UploadedFlyerCatalogEntry,
 } from "@/lib/uploaded-flyer-catalog";
 import { FlyerContentSchema, type FlyerContent } from "@/schemas/flyer";
-import { FORMAT_SIZES, FormatSchema, type FlyerFormat } from "@/schemas/format";
+import { FORMAT_SIZES, FormatSchema, type CurrencyCode, type FlyerFormat } from "@/schemas/format";
+import type { RenderRevision } from "@/schemas/render";
 import { requireUser, requireVerifiedUser, type SessionUser } from "@/server/auth";
 import { track } from "@/server/analytics";
 import { consumeCredit, refundCredit } from "@/server/credits";
@@ -20,6 +23,8 @@ import {
   getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import type { LLMProvider } from "@/server/ai/providers";
+import { resolveFlyerRevision } from "@/server/flyers/revisions";
 import { getDefaultRenderClient, type RenderClient } from "@/server/render/client";
 import {
   createSignedDownloadUrl,
@@ -53,10 +58,12 @@ export type ExportOptions = {
 
 export type PreviewRenderOptions = FlyersServiceOptions & {
   refinementPrompt?: string;
+  aiProvider?: LLMProvider;
 };
 
 export type PreviewRenderResult = {
   flyer: FlyerRow;
+  version: FlyerVersionRow;
   previewUrl: string;
   previewAssetId: string;
   warnings: RenderIssue[];
@@ -79,6 +86,7 @@ export type ExportFlyerResult = {
 export type FlyerListItem = FlyerRow & {
   previewUrl: string | null;
   downloadUrl: string | null;
+  isFavorite: boolean;
 };
 
 export type FlyerLibraryItem = {
@@ -95,12 +103,21 @@ export type FlyerLibraryItem = {
   hasExport: boolean;
   exportCount: number;
   latestExportExt: "png" | "jpg" | "webp" | "svg" | null;
+  isFavorite: boolean;
 };
 
 export type FlyerDownloadLink = {
   downloadUrl: string;
   filename: string;
   expiresAtMs: number;
+};
+
+export type FlyerHistoryItem = {
+  id: string;
+  number: number;
+  assetId: string | null;
+  imageUrl: string | null;
+  content: FlyerContent;
 };
 
 const createDraftSchema = z.object({
@@ -110,6 +127,7 @@ const createDraftSchema = z.object({
   applyBrandKit: z.boolean().optional().default(true),
   description: z.string().trim().max(500).optional(),
   title: z.string().trim().max(120).optional(),
+  productImageAssetIds: z.array(z.string().trim().min(1).max(240)).max(8).optional().default([]),
 });
 
 const renameFlyerSchema = z.object({
@@ -122,7 +140,6 @@ function ensureNonBrowser(): void {
   }
 }
 
-const MOCK_REFINEMENT_TEMPLATE_ID = "uploaded-solar-energy";
 const DOWNLOAD_ASSET_URL_PATTERN = /^\/api\/storage\/download\/([a-zA-Z0-9-]+)(?:[?#].*)?$/;
 
 type ResolvedRenderedSource = {
@@ -157,6 +174,22 @@ function stableContentSignature(
     sourceAssetHash,
   });
   return createHash("sha256").update(canonical).digest("hex");
+}
+
+function resolveUserBrandColors(
+  userId: string,
+  dbState: CoreDataStoreState,
+): { primary?: string; secondary?: string } | undefined {
+  const repo = new CoreRepository({ role: "authenticated", userId }, dbState);
+  const brandRes = repo.getBrandProfile(userId);
+  if (!brandRes.ok) return undefined;
+  const primary = brandRes.value.primary_color?.trim() || undefined;
+  const secondary = brandRes.value.secondary_color?.trim() || undefined;
+  if (!primary && !secondary) return undefined;
+  return {
+    ...(primary ? { primary } : {}),
+    ...(secondary ? { secondary } : {}),
+  };
 }
 
 function resolveAssetDataUrl(
@@ -291,9 +324,58 @@ async function withFlyerExportLock<T>(flyerId: string, fn: () => Promise<T>): Pr
   }
 }
 
+const DEFAULT_FALLBACK_PHONE_E164 = "+2348000000000";
+
+function extractPriceFromDescription(
+  description: string,
+): { price: number; currency: CurrencyCode } | null {
+  const match =
+    /(?:(₦|NGN|N)\s*([\d,]+)|(\$|USD)\s*([\d,]+)|(£|GBP)\s*([\d,]+)|(€|EUR)\s*([\d,]+))/i.exec(
+      description,
+    );
+  if (!match) return null;
+
+  let currency: CurrencyCode = "NGN";
+  let rawAmount = "";
+  if (match[2]) {
+    currency = "NGN";
+    rawAmount = match[2];
+  } else if (match[4]) {
+    currency = "USD";
+    rawAmount = match[4];
+  } else if (match[6]) {
+    currency = "GBP";
+    rawAmount = match[6];
+  } else if (match[8]) {
+    currency = "EUR";
+    rawAmount = match[8];
+  }
+
+  const parsed = parsePriceInput(rawAmount, currency);
+  if (!parsed.ok) return null;
+  return { price: parsed.value, currency };
+}
+
+function extractPhoneFromDescription(description: string): string | null {
+  const candidates = description.match(/(?:\+?\d[\d\s()-]{8,16}\d)/g);
+  if (!candidates) return null;
+  for (const candidate of candidates) {
+    const normalized = normalizePhone(candidate);
+    if (normalized.ok) return normalized.value.e164;
+  }
+  return null;
+}
+
+function extractBusinessNameFromDescription(description: string): string | null {
+  const match = /\bat\s+([A-Z][A-Za-z0-9&' -]{1,40})(?=[.,!?\n]|$)/.exec(description);
+  const candidate = match?.[1]?.trim();
+  if (!candidate || candidate.length < 2) return null;
+  return candidate.slice(0, 80);
+}
+
 /**
- * Creates a new draft flyer pinned to the template's current version and pre-populated with
- * the user's brand profile (if saved) or sensible defaults so the form is immediately ready.
+ * Creates a new draft flyer pinned to the template's current version and populated from
+ * the user's description, uploaded product photos, and Brand Kit (when enabled).
  */
 export async function createDraftFromTemplate(
   rawInput: unknown,
@@ -333,29 +415,54 @@ export async function createDraftFromTemplate(
   const state = options.state ?? getDefaultCoreDataStoreState();
   const userId = authRes.value.user.id;
   const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const productImageAssetIds = Array.from(new Set(parsed.data.productImageAssetIds));
+  for (const assetId of productImageAssetIds) {
+    const assetRes = repo.getAsset(assetId);
+    if (!assetRes.ok || assetRes.value.deleted_at || assetRes.value.kind !== "product_image") {
+      return err(createAppError("VALIDATION_FAILED", "Choose a valid uploaded product photo."));
+    }
+  }
   const brandRes = repo.getBrandProfile(userId);
 
   const useBrandKit = parsed.data.applyBrandKit;
   const trimmedDescription = parsed.data.description?.trim() || "";
   const derivedHeadline = trimmedDescription
     ? trimmedDescription.split(/[.!?\n]/)[0]!.trim().slice(0, 120) || template.meta.title
-    : "5kVA Inverter + Tubeless Battery Bundle";
+    : template.meta.title;
   const derivedTitle =
     parsed.data.title?.trim() ||
     (trimmedDescription ? derivedHeadline : template.meta.title);
 
+  const extractedPrice = trimmedDescription ? extractPriceFromDescription(trimmedDescription) : null;
+  const extractedPhone = trimmedDescription ? extractPhoneFromDescription(trimmedDescription) : null;
+  const extractedBusinessName = trimmedDescription
+    ? extractBusinessNameFromDescription(trimmedDescription)
+    : null;
+
   const initialContent: FlyerContent = {
     headline: derivedHeadline,
-    body: trimmedDescription || "Reliable backup power for home and office. Installation included.",
-    price: 85_000_000, // ₦850,000 in kobo
-    currency: "NGN",
-    phone: useBrandKit && brandRes.ok ? brandRes.value.phone_e164 : "+2348031234567",
-    businessName: useBrandKit && brandRes.ok
-      ? brandRes.value.business_name
-      : (authRes.value.profile.business_name_default ?? "Lagos Solar Hub"),
-    address: useBrandKit && brandRes.ok && brandRes.value.address ? brandRes.value.address : "Ikeja, Lagos",
-    logoAssetId: useBrandKit && brandRes.ok && brandRes.value.logo_asset_id ? brandRes.value.logo_asset_id : undefined,
-    productImageAssetIds: [],
+    body: trimmedDescription || undefined,
+    price: extractedPrice?.price,
+    currency: extractedPrice?.currency ?? "NGN",
+    phone:
+      useBrandKit && brandRes.ok
+        ? brandRes.value.phone_e164
+        : (extractedPhone ?? DEFAULT_FALLBACK_PHONE_E164),
+    businessName:
+      useBrandKit && brandRes.ok
+        ? brandRes.value.business_name
+        : (authRes.value.profile.business_name_default?.trim() ||
+          extractedBusinessName ||
+          "Your Business"),
+    address:
+      useBrandKit && brandRes.ok && brandRes.value.address
+        ? brandRes.value.address
+        : undefined,
+    logoAssetId:
+      useBrandKit && brandRes.ok && brandRes.value.logo_asset_id
+        ? brandRes.value.logo_asset_id
+        : undefined,
+    productImageAssetIds,
     imagePosition: { x: 0, y: 0 },
     themeId: chosenThemeId,
     format: chosenFormat,
@@ -389,6 +496,7 @@ export async function getFlyerDraft(
       template: Template;
       previewUrl: string | null;
       previewAssetId: string | null;
+      versions: FlyerHistoryItem[];
     },
     AppError
   >
@@ -427,11 +535,35 @@ export async function getFlyerDraft(
     }
   }
 
+  const versions: FlyerHistoryItem[] = [];
+  const versionsRes = repo.listFlyerVersions(flyer.id);
+  if (versionsRes.ok) {
+    for (const version of versionsRes.value) {
+      const assetId = version.preview_asset_id ?? version.export_asset_id ?? null;
+      let imageUrl: string | null = null;
+      if (assetId) {
+        const signed = createSignedDownloadUrl(userId, assetId, {
+          dbState: state,
+          expiresInSeconds: 1800,
+        });
+        if (signed.ok) imageUrl = signed.value.url;
+      }
+      versions.push({
+        id: version.id,
+        number: version.version_number,
+        assetId,
+        imageUrl,
+        content: version.content_snapshot,
+      });
+    }
+  }
+
   return ok({
     flyer,
     template: templateRes.value.template,
     previewUrl,
     previewAssetId,
+    versions,
   });
 }
 
@@ -539,7 +671,7 @@ export async function requestPreviewRender(
   const savedRes = await saveDraft(flyerId, rawContent, options);
   if (!savedRes.ok) return savedRes;
 
-  const flyer = savedRes.value;
+  let flyer = savedRes.value;
   const state = options.state ?? getDefaultCoreDataStoreState();
   const storageState = options.storageState ?? getDefaultStorageServiceState();
   const renderClient = options.renderClient ?? getDefaultRenderClient();
@@ -547,45 +679,67 @@ export async function requestPreviewRender(
   const correlationId = options.correlationId ?? newCorrelationId();
   const jobId = `preview-${flyer.id}-${randomUUID()}`;
 
-  const logoUrl = resolveAssetDataUrl(userId, flyer.content.logoAssetId, state, storageState);
-  const productImageUrls = flyer.content.productImageAssetIds
-    .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
-    .filter((u): u is string => Boolean(u));
+  let effectiveContent = flyer.content;
+  let resolvedRevision: RenderRevision | undefined;
+  const trimmedRefinement = options.refinementPrompt?.trim();
+  if (trimmedRefinement) {
+    const templateRes = await loadTemplate(flyer.template_id, flyer.template_version);
+    if (!templateRes.ok) return templateRes;
 
-  let renderedImageUrl: string | undefined;
-  if (options.refinementPrompt?.trim()) {
-    // Mock the AI redesign on the server so the refined artwork is persisted and exported.
-    const refinementEntry = getUploadedFlyerAsset(MOCK_REFINEMENT_TEMPLATE_ID);
-    if (refinementEntry) {
-      const loaded = await loadCatalogAssetDataUrl(refinementEntry);
-      renderedImageUrl = loaded?.dataUrl;
-    }
-  } else if (flyer.preview_asset_id) {
-    const existingPreview = resolvePreviewAssetSource(
-      userId,
-      flyer.preview_asset_id,
-      state,
-      storageState,
+    const revisionRes = await resolveFlyerRevision(
+      flyer,
+      templateRes.value.template,
+      flyer.content.themeId,
+      trimmedRefinement,
+      {
+        sessionUser: options.sessionUser,
+        state,
+        provider: options.aiProvider,
+      },
     );
-    if (existingPreview.ok && existingPreview.value) {
-      renderedImageUrl = existingPreview.value.dataUrl;
+    if (!revisionRes.ok) return revisionRes;
+
+    resolvedRevision = revisionRes.value.revision;
+    if (revisionRes.value.themeId !== flyer.content.themeId) {
+      effectiveContent = {
+        ...flyer.content,
+        themeId: revisionRes.value.themeId,
+      };
+      const themeSaveRes = new CoreRepository({ role: "authenticated", userId }, state).updateFlyer(
+        flyer.id,
+        {
+          theme_id: effectiveContent.themeId,
+          content: effectiveContent,
+        },
+      );
+      if (themeSaveRes.ok) {
+        flyer = themeSaveRes.value;
+      }
     }
   }
+
+  const logoUrl = resolveAssetDataUrl(userId, effectiveContent.logoAssetId, state, storageState);
+  const productImageUrls = effectiveContent.productImageAssetIds
+    .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
+    .filter((u): u is string => Boolean(u));
+  const brandColors = resolveUserBrandColors(userId, state);
 
   const renderRes = await renderClient.render({
     jobId,
     correlationId,
     templateId: flyer.template_id,
     templateVersion: flyer.template_version,
-    format: flyer.content.format,
+    format: effectiveContent.format,
     scale: 1,
-    content: flyer.content,
+    content: effectiveContent,
     assets: {
       logoUrl,
       productImageUrls,
-      ...(renderedImageUrl ? { renderedImageUrl } : {}),
     },
-    themeId: flyer.content.themeId,
+    themeId: effectiveContent.themeId,
+    ...(brandColors ? { brandColors } : {}),
+    ...(trimmedRefinement ? { revisionPrompt: trimmedRefinement } : {}),
+    ...(resolvedRevision ? { revision: resolvedRevision } : {}),
     purpose: "preview",
     fileType: "png",
   });
@@ -621,6 +775,26 @@ export async function requestPreviewRender(
   });
   if (!updatedFlyerRes.ok) return updatedFlyerRes;
 
+  const existingVersionsRes = repo.listFlyerVersions(flyer.id);
+  if (!existingVersionsRes.ok) return existingVersionsRes;
+  const nextVersionNumber = existingVersionsRes.value.length > 0
+    ? Math.max(...existingVersionsRes.value.map((version) => version.version_number)) + 1
+    : 1;
+  const versionRes = new CoreRepository({ role: "service_role" }, state).insertFlyerVersion({
+    flyer_id: flyer.id,
+    user_id: userId,
+    version_number: nextVersionNumber,
+    template_id: flyer.template_id,
+    template_version: flyer.template_version,
+    format: flyer.content.format,
+    theme_id: flyer.content.themeId,
+    content_snapshot: flyer.content,
+    preview_asset_id: assetRes.value.id,
+    export_asset_id: null,
+    source_asset_hash: hash,
+  });
+  if (!versionRes.ok) return versionRes;
+
   const signedRes = createSignedDownloadUrl(userId, assetRes.value.id, {
     dbState: state,
     expiresInSeconds: 1800,
@@ -629,6 +803,7 @@ export async function requestPreviewRender(
 
   return ok({
     flyer: updatedFlyerRes.value,
+    version: versionRes.value,
     previewUrl: signedRes.value.url,
     previewAssetId: assetRes.value.id,
     warnings: renderRes.value.warnings,
@@ -770,13 +945,19 @@ export async function exportFlyer(
     }
 
     // 3. Create flyer_version and consume_credit in one transaction path
+    const previewVersion = renderedSource?.assetId
+      ? existingVersions.find(
+          (version) => version.preview_asset_id === renderedSource.assetId && !version.export_asset_id,
+        )
+      : undefined;
     const nextVersionNumber =
       normalizedOptions.versionNumber ??
+      previewVersion?.version_number ??
       (existingVersions.length > 0
         ? Math.max(...existingVersions.map((v) => v.version_number)) + 1
         : 1);
 
-    const versionId = randomUUID();
+    const versionId = previewVersion?.id ?? randomUUID();
     const creditReference = `export:${flyer.id}:v${nextVersionNumber}:${versionId}`;
 
     const consumeRes = await consumeCredit(userId, creditReference, {
@@ -787,19 +968,22 @@ export async function exportFlyer(
       return consumeRes;
     }
 
-    const versionRes = serviceRepo.insertFlyerVersion({
-      id: versionId,
-      flyer_id: flyer.id,
-      user_id: userId,
-      version_number: nextVersionNumber,
-      template_id: flyer.template_id,
-      template_version: flyer.template_version,
-      format: content.format,
-      theme_id: content.themeId,
-      content_snapshot: content,
-      export_asset_id: null,
-      source_asset_hash: sourceAssetHash,
-    });
+    const versionRes = previewVersion
+      ? ok(previewVersion)
+      : serviceRepo.insertFlyerVersion({
+          id: versionId,
+          flyer_id: flyer.id,
+          user_id: userId,
+          version_number: nextVersionNumber,
+          template_id: flyer.template_id,
+          template_version: flyer.template_version,
+          format: content.format,
+          theme_id: content.themeId,
+          content_snapshot: content,
+          preview_asset_id: null,
+          export_asset_id: null,
+          source_asset_hash: sourceAssetHash,
+        });
 
     if (!versionRes.ok) {
       await refundCredit(userId, creditReference, {
@@ -814,6 +998,7 @@ export async function exportFlyer(
     const productImageUrls = content.productImageAssetIds
       .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
       .filter((u): u is string => Boolean(u));
+    const brandColors = resolveUserBrandColors(userId, state);
 
     const jobId = `export-${versionId}`;
     const renderRes = await renderClient.render({
@@ -830,6 +1015,7 @@ export async function exportFlyer(
         ...(renderedSource?.dataUrl ? { renderedImageUrl: renderedSource.dataUrl } : {}),
       },
       themeId: content.themeId,
+      ...(brandColors ? { brandColors } : {}),
       purpose: "export",
       fileType,
     });
@@ -939,7 +1125,8 @@ export async function listUserFlyers(
         if (signed.ok) downloadUrl = signed.value.url;
       }
     }
-    items.push({ ...flyer, previewUrl, downloadUrl });
+    const favoriteRes = repo.isFlyerFavorite(flyer.id);
+    items.push({ ...flyer, previewUrl, downloadUrl, isFavorite: favoriteRes.ok && favoriteRes.value });
   }
   return ok(items);
 }
@@ -1000,6 +1187,8 @@ export async function listUserFlyerLibrary(
       }
     }
 
+    const favoriteRes = repo.isFlyerFavorite(flyer.id);
+
     return {
       id: flyer.id,
       title: flyer.title,
@@ -1014,6 +1203,7 @@ export async function listUserFlyerLibrary(
       hasExport: Boolean(exportSummary && latestExportExt),
       exportCount: exportSummary?.count ?? 0,
       latestExportExt,
+      isFavorite: favoriteRes.ok && favoriteRes.value,
     };
   });
 
@@ -1123,9 +1313,11 @@ export async function deleteFlyer(
   const assetIds = new Set<string>();
   if (sourceRes.value.preview_asset_id) assetIds.add(sourceRes.value.preview_asset_id);
   for (const version of versionsRes.value) {
+    if (version.preview_asset_id) assetIds.add(version.preview_asset_id);
     if (version.export_asset_id) assetIds.add(version.export_asset_id);
     state.flyerVersions.delete(version.id);
   }
+  state.favoriteFlyers.delete(`${userId}:${flyerId}`);
   for (const assetId of assetIds) {
     const assetRes = serviceRepo.getAsset(assetId);
     if (assetRes.ok) {

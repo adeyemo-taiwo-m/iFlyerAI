@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createDraftFromTemplate,
   exportFlyer,
+  getFlyerDraft,
   renameFlyer,
   requestPreviewRender,
 } from "@/server/flyers";
@@ -152,6 +153,9 @@ describe("Phase 4 flyer vertical slice", () => {
     if (!created.ok) return;
     expect(created.value.content.body).toContain("30% off weekend skincare sale");
     expect(created.value.title).toBe("30% off weekend skincare sale at Glow Studio");
+    expect(created.value.content.price).toBe(2_000_000);
+    expect(created.value.content.businessName).toBe("Glow Studio");
+    expect(created.value.content.address).toBeUndefined();
 
     const renamed = await renameFlyer(created.value.id, "Weekend Skincare Flash Sales Flyer", {
       sessionUser: USER,
@@ -285,6 +289,55 @@ describe("Phase 4 flyer vertical slice", () => {
     expect(forbiddenExport.ok).toBe(false);
     if (!forbiddenExport.ok) {
       expect(forbiddenExport.error.code).toBe("FORBIDDEN");
+    }
+  });
+
+  it("persists preview versions across reloads and fails honestly on unrecognized prompt without AI provider", async () => {
+    const draft = await createDraft();
+
+    const v1 = await requestPreviewRender(draft.id, draft.content, {
+      sessionUser: USER,
+      state,
+      storageState,
+      renderClient: renderClient(),
+    });
+    expect(v1.ok).toBe(true);
+    if (!v1.ok) return;
+    expect(v1.value.version.version_number).toBe(1);
+
+    const v2 = await requestPreviewRender(draft.id, draft.content, {
+      sessionUser: USER,
+      state,
+      storageState,
+      renderClient: renderClient(),
+      refinementPrompt: "More minimal",
+    });
+    expect(v2.ok).toBe(true);
+    if (!v2.ok) return;
+    expect(v2.value.version.version_number).toBe(2);
+
+    const loaded = await getFlyerDraft(draft.id, {
+      sessionUser: USER,
+      state,
+      storageState,
+    });
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.value.versions).toHaveLength(2);
+      expect(loaded.value.versions.map((v) => v.number)).toEqual([1, 2]);
+      expect(loaded.value.versions[1]?.assetId).toBe(v2.value.previewAssetId);
+    }
+
+    const unconfiguredCustom = await requestPreviewRender(draft.id, draft.content, {
+      sessionUser: USER,
+      state,
+      storageState,
+      renderClient: renderClient(),
+      refinementPrompt: "Add confetti fireworks and jazz vibes",
+    });
+    expect(unconfiguredCustom.ok).toBe(false);
+    if (!unconfiguredCustom.ok) {
+      expect(unconfiguredCustom.error.code).toBe("AI_UNAVAILABLE");
     }
   });
 });
