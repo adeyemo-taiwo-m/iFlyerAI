@@ -148,7 +148,7 @@ export function AuthSignInForm({
           : "Continue";
 
   return (
-    <div className="flex w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-border/60 bg-surface-raised p-3 shadow-2 sm:p-4 lg:flex-row">
+    <div className="flex w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-border/60 bg-white p-3 shadow-2 sm:p-4 lg:flex-row">
       {/* Left showcase box with FluxLines background */}
       <aside className="relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-border/70 bg-white p-6 sm:p-8 lg:min-h-[600px] lg:w-[48%]">
         <div className="flux-lines-fade-bottom pointer-events-auto absolute inset-0">

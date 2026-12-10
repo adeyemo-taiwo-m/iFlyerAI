@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { AuthSignInForm } from "@/app/(public)/auth/auth-form";
+import { FluxLines } from "@/components/sharpflyer/flux-lines";
 
 export default async function AuthPage({
   searchParams,
@@ -21,15 +22,35 @@ export default async function AuthPage({
   const initialMode = resolved.mode === "signup" ? "signup" : "signin";
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-surface-sunken px-4 py-6 sm:px-6 sm:py-10">
-      <Suspense fallback={null}>
-        <AuthSignInForm
-          redirectTo={redirectTo}
-          initialMode={initialMode}
-          initialNotice={initialNotice}
-          initialError={initialError}
+    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-white px-4 py-6 sm:px-6 sm:py-10">
+      <div className="pointer-events-auto absolute inset-0 z-0">
+        <FluxLines
+          colors={[
+            "rgb(37, 99, 235)",
+            "rgb(59, 130, 246)",
+            "rgb(96, 165, 250)",
+            "rgb(147, 197, 253)",
+          ]}
+          glow={1.6}
+          rimWidth={0.2}
+          lineWidth={1}
+          flowDirection="down"
+          mouseInteraction
+          clickSwirl
+          lightMode
+          opacity={0.35}
         />
-      </Suspense>
+      </div>
+      <div className="relative z-10 flex w-full justify-center">
+        <Suspense fallback={null}>
+          <AuthSignInForm
+            redirectTo={redirectTo}
+            initialMode={initialMode}
+            initialNotice={initialNotice}
+            initialError={initialError}
+          />
+        </Suspense>
+      </div>
     </main>
   );
 }
