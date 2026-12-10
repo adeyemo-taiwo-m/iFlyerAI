@@ -21,7 +21,7 @@
 | `npm run check:design` | **FAIL** | 5 files flagged (`brand-profile.tsx`, `export-sheet.tsx`, `flyer-creation-loading.tsx`, `export-pdf.ts`, `uploaded-flyer-catalog.ts`) |
 | `npm run test:e2e` | NOT RUN | Requires a running server (`playwright.config.ts` has no `webServer` configured) |
 
-> **High-level status:** The frontend UI, template spec/catalog, optimized asset pipeline, structured composition renderer, output validator, and Supabase SQL migrations are built and well-tested. The **biggest remaining gap** is switching the runtime from process-local in-memory state + dev cookie auth + unconfigured AI/sandbox-only payments to **production Supabase Postgres, Supabase Storage, Supabase Auth, live AI/payment providers, and deployed infrastructure**.
+> **High-level status:** The frontend UI, template spec/catalog, optimized asset pipeline, structured composition renderer, output validator, Supabase migrations, Supabase runtime adapter, private Storage integration, and email magic-link callback are implemented and locally quality-gated. The next required step is applying the migrations to the linked Supabase project and proving the create → upload → render → save → reload → export path against the real project. See [`docs/SUPABASE_SETUP.md`](SUPABASE_SETUP.md).
 
 ---
 
@@ -77,12 +77,12 @@
 - [x] 9 additive Supabase SQL migrations designed with constraints, indexes, triggers, and RLS policies (`core_schema`, `credit_ledger`, `storage_buckets`, `billing`, `ai_requests`, `analytics_audit_render`, `ai_design_requests`, `preview_versions`, `favorite_flyers`)
 - [x] File upload validation pipeline (`src/server/storage/validate-file.ts`): MIME & magic-byte checks, Sharp real dimension checks, SVG sanitization, SHA-256 content hashing, 5 MB logo / 10 MB photo caps, and signed URL token generation
 - [x] In-memory `CoreRepository` and `StorageServiceState` mirroring RLS contracts for isolated automated tests
-- [ ] Install `@supabase/supabase-js` and `@supabase/ssr` (not yet in `package.json`)
-- [ ] Build a real Supabase/Postgres repository adapter and switch runtime services from process-local in-memory Maps (`src/server/db/client.ts`) to durable Postgres persistence in deployed environments (keep in-memory adapter for tests only)
-- [ ] Connect `src/server/storage/index.ts` to real Supabase Storage private buckets (`uploads`, `renders`) with real signed upload/download URLs instead of process-local `storedObjects` Map
-- [ ] Enforce maximum request body size BEFORE buffering `request.arrayBuffer()` in `src/app/api/storage/upload/[uploadId]/route.ts` and add upload rate limiting
+- [x] Install `@supabase/supabase-js` and `@supabase/ssr` (runtime dependencies are in `package.json`)
+- [x] Build a real Supabase/Postgres repository adapter and switch the main flyer/account/template/credit runtime paths to durable Postgres persistence in non-test environments (keep the in-memory adapter for tests)
+- [x] Connect the main upload, confirmation, signed-download, and rendered-asset paths to private Supabase Storage buckets (`uploads`, `renders`)
+- [ ] Complete upload hardening: a pre-buffer `Content-Length` guard is present, but upload rate limiting and streamed byte enforcement are still required
 - [ ] Remove hardcoded fallback signing secret (`"local-dev-signing-secret"`) from `src/server/storage/index.ts` in production builds
-- [ ] Replace placeholder `supabase/seed.sql` and verify `supabase db reset` plus live Postgres/RLS integration tests against a real local Supabase instance
+- [ ] Replace placeholder `supabase/seed.sql`, apply the migrations to the linked remote project, and verify live Postgres/RLS integration tests; setup instructions are in `docs/SUPABASE_SETUP.md`
 - [ ] Implement a scheduled, idempotent background job (cron/worker + audit logs) to clean up orphaned uploads and soft-deleted render files
 
 ---
@@ -93,8 +93,9 @@
 - [x] Server-side auth guards (`requireUser`, `requireVerifiedUser`, `requireAdmin`, `requireResourceOwner`) and Next.js middleware guarding `/app/*` and `/admin/*`
 - [x] Uniform anti-enumeration response for email magic-link requests and per-identifier/per-IP rate-limiter helper (`src/server/auth/rate-limit.ts`)
 - [x] Automatic one-time idempotent starter credit grant and profile bootstrap on first sign-in (`ensureUserBootstrapped`)
-- [ ] Replace custom development HMAC-cookie auth (`src/server/auth/index.ts`, `signInAction`) with real Supabase Auth end-to-end — remove auto-verification of arbitrary submitted emails
-- [ ] Complete email magic-link verification callback route and Google OAuth state, callback, identity verification, and account-linking flow
+- [x] Replace the production sign-in path with Supabase Auth email magic links; the old HMAC-cookie path remains only as an explicit test fallback
+- [x] Complete the email magic-link verification callback route (`/auth/callback`)
+- [ ] Complete Google OAuth state, callback, identity verification, and account-linking flow if Google sign-in remains in scope
 - [ ] Remove hardcoded fallback session secret (`"local-dev-session-secret"`) and add real token expiry, refresh, rotation, and revocation
 - [ ] Move auth rate limiting (`src/server/auth/rate-limit.ts`) from process-local memory to durable/distributed storage and extract real client IP headers instead of hardcoded `"127.0.0.1"` in `signInAction`
 - [ ] Add `Secure` cookie flag in production and configure HTTP security headers (CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`)
@@ -116,7 +117,7 @@
 - [x] Onboarding flow (`/app/onboarding`) with skippable steps and enforced first-run redirect in `AppShell` when `onboarding_state === "not_started"`
 - [x] Account settings page (`/app/settings`) with Light/Dark/System theme toggle persisted to profile, sign out, and delete account confirmation
 - [ ] Replace demo fallback values (default placeholder headline/price/phone) in server draft creation once real user/AI structured extraction is finalized
-- [ ] Re-verify all UI flows against real Postgres & Supabase Storage (draft reload across restarts, cross-device favorites & versions, offline recovery, back-navigation, slow-network upload/preview/export)
+- [ ] Re-verify all UI flows against the linked real Postgres and Supabase Storage project (draft reload across restarts, cross-device favorites & versions, offline recovery, back-navigation, slow-network upload/preview/export)
 
 ---
 
@@ -166,7 +167,7 @@
 - [x] Correlation IDs, render-job observation helper (`src/server/observability`), and alert rule evaluation (`src/server/observability/alerts.ts`)
 - [x] Admin dashboard (`/admin`) guarded by `requireAdmin()` displaying summary KPIs, template publish/unpublish controls (writing to `audit_logs`), and active alerts
 - [x] Bounded LRU cache (`MAX_PREVIEW_CACHE_ENTRIES = 60`) in `src/app/api/templates/[templateId]/preview/route.ts`
-- [ ] Persist analytics events, render jobs, AI requests, and audit logs to Postgres instead of process-local memory
+- [ ] Wire analytics, admin summaries, AI cost summaries, and remaining observability reads/writes to the Supabase repository; the durable table/repository primitives exist, but these service surfaces still use process-local state
 - [ ] Wire external error tracking (`ERROR_TRACKER_DSN`) in both Next.js (`captureServerError`) and `render-worker` (currently logs to `console.error` only)
 - [ ] Wire real alert delivery (email/Slack/webhook) and scheduled evaluation for render failure rate, webhook failures, and AI cost ceilings
 - [ ] Add explicit request body-size and rate-limit controls to `POST /api/analytics`
