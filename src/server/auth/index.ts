@@ -101,7 +101,27 @@ export type AuthProviderOptions = {
 const emailLoginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
   ip: z.string().trim().min(1),
+  redirectTo: z.string().optional(),
 });
+
+const emailPasswordSignInSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(1, "Enter your password."),
+  ip: z.string().trim().min(1),
+});
+
+const emailPasswordSignUpSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(6, "Password must be at least 6 characters."),
+  ip: z.string().trim().min(1),
+  redirectTo: z.string().optional(),
+});
+
+function sanitizeLocalRedirect(redirectPath?: string): string {
+  return redirectPath && redirectPath.startsWith("/") && !redirectPath.startsWith("//")
+    ? redirectPath
+    : "/app";
+}
 
 function ensureNonBrowser(): void {
   if (typeof window !== "undefined") {
@@ -238,6 +258,226 @@ export type MagicLinkResponse = {
 const UNIFORM_MAGIC_LINK_MESSAGE =
   "If that email address can receive mail, we sent a sign-in link. Check your inbox.";
 
+export type PasswordSignInResult = {
+  user: SessionUser;
+};
+
+export type PasswordSignUpResult = {
+  signedIn: boolean;
+  requiresEmailConfirmation: boolean;
+  message: string;
+  user?: SessionUser;
+};
+
+type SupabaseAuthUserShape = {
+  id: string;
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  phone?: string | null;
+};
+
+function toSessionUser(authUser: SupabaseAuthUserShape, fallbackEmail: string): SessionUser {
+  return {
+    id: authUser.id,
+    email: authUser.email ?? fallbackEmail,
+    emailVerified: Boolean(authUser.email_confirmed_at),
+    phone: authUser.phone ?? undefined,
+  };
+}
+
+/**
+ * Signs in an existing user with email + password via Supabase Auth.
+ */
+export async function signInWithPassword(
+  rawInput: unknown,
+  options?: {
+    signIn?: (input: {
+      email: string;
+      password: string;
+    }) => Promise<{ user: SupabaseAuthUserShape | null; errorMessage?: string }>;
+    state?: CoreDataStoreState;
+    nowMs?: number;
+  },
+): Promise<Result<PasswordSignInResult, AppError>> {
+  ensureNonBrowser();
+  const parsed = emailPasswordSignInSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message ?? "Check your email and password and try again.",
+      ),
+    );
+  }
+
+  const rateCheck = enforceAuthRateLimit({
+    identifier: parsed.data.email,
+    ip: parsed.data.ip,
+    nowMs: options?.nowMs,
+  });
+  if (!rateCheck.ok) return rateCheck;
+
+  let authUser: SupabaseAuthUserShape | null = null;
+  let errorMessage: string | undefined;
+
+  if (options?.signIn) {
+    const res = await options.signIn({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    });
+    authUser = res.user;
+    errorMessage = res.errorMessage;
+  } else {
+    try {
+      const supabase = await getSupabaseServerClient();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
+      authUser = data.user;
+      errorMessage = error?.message;
+    } catch {
+      return err(createAppError("INTERNAL", "Could not reach authentication service. Try again."));
+    }
+  }
+
+  if (errorMessage || !authUser) {
+    if (errorMessage?.toLowerCase().includes("email not confirmed")) {
+      return err(
+        createAppError(
+          "UNAUTHENTICATED",
+          "Confirm your email address from your inbox before signing in.",
+        ),
+      );
+    }
+    return err(createAppError("UNAUTHENTICATED", "Incorrect email or password."));
+  }
+
+  const sessionUser = toSessionUser(authUser, parsed.data.email);
+  const bootstrapRes = await ensureUserBootstrapped(sessionUser, options?.state);
+  if (!bootstrapRes.ok) return bootstrapRes;
+
+  return ok({ user: sessionUser });
+}
+
+/**
+ * Creates a new account with email + password via Supabase Auth.
+ * If email confirmation is disabled in Supabase, establishes an immediate session and bootstraps credits.
+ * If email confirmation is enabled, sends the confirmation link pointing to `/auth/callback`.
+ */
+export async function signUpWithPassword(
+  rawInput: unknown,
+  options?: {
+    signUp?: (input: {
+      email: string;
+      password: string;
+      emailRedirectTo: string;
+    }) => Promise<{
+      user: SupabaseAuthUserShape | null;
+      hasSession: boolean;
+      errorMessage?: string;
+    }>;
+    state?: CoreDataStoreState;
+    nowMs?: number;
+  },
+): Promise<Result<PasswordSignUpResult, AppError>> {
+  ensureNonBrowser();
+  const parsed = emailPasswordSignUpSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message ?? "Check your email and password and try again.",
+      ),
+    );
+  }
+
+  const rateCheck = enforceAuthRateLimit({
+    identifier: parsed.data.email,
+    ip: parsed.data.ip,
+    nowMs: options?.nowMs,
+  });
+  if (!rateCheck.ok) return rateCheck;
+
+  const safePath = sanitizeLocalRedirect(parsed.data.redirectTo);
+  const appUrl = options?.signUp
+    ? (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000")
+    : readServerEnv().NEXT_PUBLIC_APP_URL;
+  const callbackUrl = new URL("/auth/callback", appUrl);
+  callbackUrl.searchParams.set("next", safePath);
+
+  let authUser: SupabaseAuthUserShape | null = null;
+  let hasSession = false;
+  let errorMessage: string | undefined;
+
+  if (options?.signUp) {
+    const res = await options.signUp({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      emailRedirectTo: callbackUrl.toString(),
+    });
+    authUser = res.user;
+    hasSession = res.hasSession;
+    errorMessage = res.errorMessage;
+  } else {
+    try {
+      const supabase = await getSupabaseServerClient();
+      const { data, error } = await supabase.auth.signUp({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        options: {
+          emailRedirectTo: callbackUrl.toString(),
+        },
+      });
+      authUser = data.user;
+      hasSession = Boolean(data.session);
+      errorMessage = error?.message;
+    } catch {
+      return err(createAppError("INTERNAL", "Could not reach authentication service. Try again."));
+    }
+  }
+
+  if (errorMessage) {
+    const lower = errorMessage.toLowerCase();
+    if (lower.includes("rate limit") || lower.includes("too many")) {
+      return err(createAppError("RATE_LIMITED"));
+    }
+    if (lower.includes("password")) {
+      return err(
+        createAppError("VALIDATION_FAILED", "Choose a stronger password (at least 6 characters)."),
+      );
+    }
+    if (lower.includes("already registered") || lower.includes("already exists")) {
+      return err(
+        createAppError(
+          "VALIDATION_FAILED",
+          "An account with that email already exists. Try signing in instead.",
+        ),
+      );
+    }
+    return err(createAppError("VALIDATION_FAILED", "Could not create your account. Try again."));
+  }
+
+  if (hasSession && authUser) {
+    const sessionUser = toSessionUser(authUser, parsed.data.email);
+    const bootstrapRes = await ensureUserBootstrapped(sessionUser, options?.state);
+    if (!bootstrapRes.ok) return bootstrapRes;
+
+    return ok({
+      signedIn: true,
+      requiresEmailConfirmation: false,
+      message: "Account created.",
+      user: sessionUser,
+    });
+  }
+
+  return ok({
+    signedIn: false,
+    requiresEmailConfirmation: true,
+    message: "Check your inbox to confirm your email address, then you'll be signed in.",
+  });
+}
+
 /**
  * Requests a Supabase Auth magic link (Decision D4).
  * - Rate-limited per email and per IP.
@@ -267,17 +507,15 @@ export async function requestEmailMagicLink(
       await options.sendOtp(parsed.data.email);
     } else if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
       const env = readServerEnv();
-      await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/otp`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      const callbackUrl = new URL("/auth/callback", env.NEXT_PUBLIC_APP_URL);
+      callbackUrl.searchParams.set("next", sanitizeLocalRedirect(parsed.data.redirectTo));
+      const supabase = await getSupabaseServerClient();
+      await supabase.auth.signInWithOtp({
+        email: parsed.data.email,
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo: callbackUrl.toString(),
         },
-        body: JSON.stringify({
-          email: parsed.data.email,
-          create_user: true,
-          email_redirect_to: `${env.NEXT_PUBLIC_APP_URL}/auth/callback`,
-        }),
       });
     }
   } catch {
@@ -296,7 +534,7 @@ export async function requestEmailMagicLink(
 export function getGoogleSignInUrl(redirectPath = "/app"): Result<string, AppError> {
   ensureNonBrowser();
   const env = readServerEnv();
-  const safePath = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/app";
+  const safePath = sanitizeLocalRedirect(redirectPath);
   const callbackUrl = new URL("/auth/callback", env.NEXT_PUBLIC_APP_URL);
   callbackUrl.searchParams.set("next", safePath);
 

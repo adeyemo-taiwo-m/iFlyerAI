@@ -8,6 +8,8 @@ import { createAppError, type AppError } from "@/lib/errors";
 import {
   requestEmailMagicLink,
   requireUser,
+  signInWithPassword,
+  signUpWithPassword,
 } from "@/server/auth";
 import {
   confirmUpload,
@@ -46,6 +48,104 @@ const signInSchema = z.object({
   redirectTo: z.string().optional(),
 });
 
+const passwordAuthSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(1, "Enter your password."),
+  redirectTo: z.string().optional(),
+});
+
+function sanitizeRedirectTarget(redirectTo?: string): string {
+  return redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+    ? redirectTo
+    : "/app";
+}
+
+async function getRequestClientIp(): Promise<string> {
+  const headerStore = await headers();
+  return (
+    headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headerStore.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+/**
+ * Signs in with email + password via Supabase Auth and establishes session cookies.
+ */
+export async function signInWithPasswordAction(rawInput: {
+  email: string;
+  password: string;
+  redirectTo?: string;
+}): Promise<Result<{ redirectTo: string }, AppError>> {
+  const parsed = passwordAuthSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message ?? "Check your email and password and try again.",
+      ),
+    );
+  }
+
+  const ip = await getRequestClientIp();
+  const res = await signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    ip,
+  });
+  if (!res.ok) return res;
+
+  return ok({
+    redirectTo: sanitizeRedirectTarget(parsed.data.redirectTo),
+  });
+}
+
+/**
+ * Registers a new user with email + password via Supabase Auth.
+ */
+export async function signUpWithPasswordAction(rawInput: {
+  email: string;
+  password: string;
+  redirectTo?: string;
+}): Promise<
+  Result<
+    {
+      signedIn: boolean;
+      requiresEmailConfirmation: boolean;
+      redirectTo: string;
+      message: string;
+    },
+    AppError
+  >
+> {
+  const parsed = passwordAuthSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return err(
+      createAppError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message ?? "Check your email and password and try again.",
+      ),
+    );
+  }
+
+  const ip = await getRequestClientIp();
+  const safeRedirect = sanitizeRedirectTarget(parsed.data.redirectTo);
+  const res = await signUpWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    ip,
+    redirectTo: safeRedirect,
+  });
+  if (!res.ok) return res;
+
+  return ok({
+    signedIn: res.value.signedIn,
+    requiresEmailConfirmation: res.value.requiresEmailConfirmation,
+    redirectTo: safeRedirect,
+    message: res.value.message,
+  });
+}
+
 /**
  * Sends a real Supabase Auth magic link. The session is established only after
  * the callback exchanges the one-time code for a verified session.
@@ -64,20 +164,14 @@ export async function signInAction(rawInput: {
     );
   }
 
-  const headerStore = await headers();
-  const ip = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() || headerStore.get("x-real-ip") || "unknown";
+  const ip = await getRequestClientIp();
+  const safeRedirect = sanitizeRedirectTarget(parsed.data.redirectTo);
   const magicRes = await requestEmailMagicLink({
     email: parsed.data.email,
     ip,
+    redirectTo: safeRedirect,
   });
   if (!magicRes.ok) return magicRes;
-
-  const safeRedirect =
-    parsed.data.redirectTo &&
-    parsed.data.redirectTo.startsWith("/") &&
-    !parsed.data.redirectTo.startsWith("//")
-      ? parsed.data.redirectTo
-    : "/app";
 
   return ok({
     redirectTo: `/auth?sent=1&next=${encodeURIComponent(safeRedirect)}`,

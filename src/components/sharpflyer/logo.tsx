@@ -17,7 +17,7 @@ export function IFlyerAILogo({
   className?: string;
   showWordmark?: boolean;
   size?: number;
-  variant?: "default" | "accent";
+  variant?: "default" | "accent" | "inverse";
   wordmark?: "iflyer";
   wordmarkOnly?: boolean;
 }) {
@@ -37,7 +37,9 @@ export function IFlyerAILogo({
             "shrink-0",
             variant === "accent"
               ? "text-brand"
-              : "text-foreground",
+              : variant === "inverse"
+                ? "text-brand-foreground"
+                : "text-foreground",
           )}
         >
           {/* 1024x1024 square: three corners rounded with r=288, top-right corner cut square (r=0) */}
@@ -49,7 +51,13 @@ export function IFlyerAILogo({
             x="512"
             y="710"
             textAnchor="middle"
-            fill={variant === "accent" ? "var(--brand-foreground)" : "var(--background)"}
+            fill={
+              variant === "accent"
+                ? "var(--brand-foreground)"
+                : variant === "inverse"
+                  ? "var(--brand)"
+                  : "var(--background)"
+            }
             fontFamily="var(--font-sans), sans-serif"
             fontWeight="700"
             fontSize="560"
@@ -62,7 +70,11 @@ export function IFlyerAILogo({
         <span className="inline-flex items-baseline text-[17px] leading-none">
           <span className={cn(
             "font-semibold tracking-normal",
-            wordmark === "iflyer" ? "text-brand" : "text-foreground",
+            variant === "inverse"
+              ? "text-brand-foreground"
+              : wordmark === "iflyer"
+                ? "text-brand"
+                : "text-foreground",
           )}>
             iFlyerAI
           </span>

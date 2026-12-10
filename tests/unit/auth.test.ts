@@ -8,6 +8,8 @@ import {
   requireResourceOwner,
   requireUser,
   requireVerifiedUser,
+  signInWithPassword,
+  signUpWithPassword,
 } from "@/server/auth";
 import { resetAuthRateLimits } from "@/server/auth/rate-limit";
 import { getBalance } from "@/server/credits";
@@ -152,5 +154,96 @@ describe("Step 3.3: Authentication, route protection, rate limiting, and starter
     );
     expect(sixth.ok).toBe(false);
     if (!sixth.ok) expect(sixth.error.code).toBe("RATE_LIMITED");
+  });
+
+  it("signs in with email and password and bootstraps profile + starter credits", async () => {
+    const missingPassword = await signInWithPassword({
+      email: "chidi@solar.ng",
+      password: "",
+      ip: "102.89.3.1",
+    });
+    expect(missingPassword.ok).toBe(false);
+    if (!missingPassword.ok) expect(missingPassword.error.code).toBe("VALIDATION_FAILED");
+
+    const invalidCreds = await signInWithPassword(
+      { email: "chidi@solar.ng", password: "wrong-password", ip: "102.89.3.2" },
+      {
+        signIn: async () => ({ user: null, errorMessage: "Invalid login credentials" }),
+        state,
+      },
+    );
+    expect(invalidCreds.ok).toBe(false);
+    if (!invalidCreds.ok) {
+      expect(invalidCreds.error.code).toBe("UNAUTHENTICATED");
+      expect(invalidCreds.error.message).toBe("Incorrect email or password.");
+    }
+
+    const validLogin = await signInWithPassword(
+      { email: "chidi@solar.ng", password: "correct-password", ip: "102.89.3.3" },
+      {
+        signIn: async () => ({
+          user: {
+            id: USER_A.id,
+            email: USER_A.email,
+            email_confirmed_at: "2026-12-10T10:00:00Z",
+          },
+        }),
+        state,
+      },
+    );
+    expect(validLogin.ok).toBe(true);
+    const balance = await getBalance(USER_A.id, { state });
+    expect(balance).toEqual({ ok: true, value: STARTER_FREE_CREDITS });
+  });
+
+  it("signs up with email and password for both immediate-session and confirmation flows", async () => {
+    const shortPassword = await signUpWithPassword({
+      email: "new@solar.ng",
+      password: "123",
+      ip: "102.89.4.1",
+    });
+    expect(shortPassword.ok).toBe(false);
+    if (!shortPassword.ok) expect(shortPassword.error.code).toBe("VALIDATION_FAILED");
+
+    const confirmNeeded = await signUpWithPassword(
+      { email: "confirm@solar.ng", password: "password123", ip: "102.89.4.2", redirectTo: "/app/create" },
+      {
+        signUp: async ({ emailRedirectTo }) => {
+          expect(emailRedirectTo).toContain("/auth/callback?next=%2Fapp%2Fcreate");
+          return {
+            user: { id: "33333333-3333-4333-8333-333333333333", email: "confirm@solar.ng" },
+            hasSession: false,
+          };
+        },
+        state,
+      },
+    );
+    expect(confirmNeeded.ok).toBe(true);
+    if (confirmNeeded.ok) {
+      expect(confirmNeeded.value.signedIn).toBe(false);
+      expect(confirmNeeded.value.requiresEmailConfirmation).toBe(true);
+    }
+
+    const instantSession = await signUpWithPassword(
+      { email: "instant@solar.ng", password: "password123", ip: "102.89.4.3" },
+      {
+        signUp: async () => ({
+          user: {
+            id: "44444444-4444-4444-8444-444444444444",
+            email: "instant@solar.ng",
+            email_confirmed_at: "2026-12-10T10:00:00Z",
+          },
+          hasSession: true,
+        }),
+        state,
+      },
+    );
+    expect(instantSession.ok).toBe(true);
+    if (instantSession.ok) {
+      expect(instantSession.value.signedIn).toBe(true);
+      expect(instantSession.value.requiresEmailConfirmation).toBe(false);
+    }
+    const balance = await getBalance("44444444-4444-4444-8444-444444444444", { state });
+    expect(balance).toEqual({ ok: true, value: STARTER_FREE_CREDITS });
   });
 });
