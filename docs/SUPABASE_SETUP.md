@@ -147,3 +147,13 @@ deployed server environment.
   billing, cleanup, and live Supabase integration-test work listed in the
   project checklist.
 
+<!--  -->
+
+5. Important remaining items:
+
+- supabase/seed.sql is still a placeholder; templates need a proper seed/sync command.
+- Live Supabase/RLS integration tests still need to be run.
+- Analytics, admin summaries, AI cost tracking, and some billing paths still use in-memory state.
+- Upload rate limiting and streamed body-size enforcement remain.
+- Production fallback secrets still need removal.
+- Production SMTP, backups, render worker, Paystack, and AI provider configuration are still required.
