@@ -52,7 +52,7 @@ export function CreditBadge({
             "inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold leading-[1.25] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
             isEmpty
               ? "border-transparent bg-danger-tint text-danger-text"
-              : "border-border bg-[var(--color-base-white)] text-foreground hover:bg-surface",
+              : "border-border bg-background text-foreground hover:bg-surface",
             className,
           )}
         >

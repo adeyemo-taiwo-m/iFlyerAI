@@ -18,12 +18,19 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { updateThemeAction } from "@/app/actions/account";
 import { signOutAction } from "@/app/actions/flyers";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { IFlyerAILogo } from "@/components/sharpflyer/logo";
+import { ThemeToggle } from "@/components/sharpflyer/theme-toggle";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { applyThemeChoice, type ThemeChoice } from "@/lib/theme";
+import {
+  applyThemeChoice,
+  readStoredThemeChoice,
+  resolveTheme,
+  type ThemeChoice,
+} from "@/lib/theme";
 
 export type AutoSaveStatus = "idle" | "saving" | "saved";
 
@@ -37,6 +44,8 @@ type AppShellContextValue = {
   openCreditSheet: () => void;
   themePreference: ThemeChoice;
   setThemePreference: React.Dispatch<React.SetStateAction<ThemeChoice>>;
+  resolvedTheme: "light" | "dark";
+  toggleTheme: () => void;
 };
 
 const AppShellContext = React.createContext<AppShellContextValue | null>(null);
@@ -131,18 +140,48 @@ export function AppShell({
   const [autoSaveStatus, setAutoSaveStatus] = React.useState<AutoSaveStatus>("idle");
   const [creditSheetOpen, setCreditSheetOpen] = React.useState(false);
   const [themePreference, setThemePreference] = React.useState<ThemeChoice>(initialTheme);
+  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">(
+    initialTheme === "dark" ? "dark" : "light",
+  );
+  const themeHydratedRef = React.useRef(false);
 
   React.useEffect(() => {
-    applyThemeChoice(themePreference);
-  }, [themePreference]);
+    if (!themeHydratedRef.current) {
+      themeHydratedRef.current = true;
+      const stored = readStoredThemeChoice();
+      const effectiveChoice: ThemeChoice =
+        initialTheme === "light" || initialTheme === "dark"
+          ? initialTheme
+          : stored ?? initialTheme;
+
+      setThemePreference(effectiveChoice);
+      setResolvedTheme(applyThemeChoice(effectiveChoice, effectiveChoice !== "system"));
+      return;
+    }
+
+    setResolvedTheme(applyThemeChoice(themePreference, true));
+  }, [themePreference, initialTheme]);
 
   React.useEffect(() => {
     if (themePreference !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = () => applyThemeChoice("system", false);
+    const handleChange = () => setResolvedTheme(applyThemeChoice("system", false));
     media.addEventListener("change", handleChange);
     return () => media.removeEventListener("change", handleChange);
   }, [themePreference]);
+
+  const toggleTheme = React.useCallback(() => {
+    const currentlyDark =
+      typeof document !== "undefined"
+        ? document.documentElement.classList.contains("dark")
+        : resolveTheme(themePreference) === "dark";
+    const nextTheme: ThemeChoice = currentlyDark ? "light" : "dark";
+    setThemePreference(nextTheme);
+    setResolvedTheme(applyThemeChoice(nextTheme, true));
+    if (isAuthenticated) {
+      void updateThemeAction(nextTheme);
+    }
+  }, [isAuthenticated, themePreference]);
 
   React.useEffect(() => {
     if (needsOnboarding && pathname !== "/app/onboarding") {
@@ -171,6 +210,8 @@ export function AppShell({
         openCreditSheet,
         themePreference,
         setThemePreference,
+        resolvedTheme,
+        toggleTheme,
       }}
     >
       {needsOnboarding && pathname !== "/app/onboarding" ? (
@@ -358,11 +399,14 @@ export function AppShell({
                   </span>
                 )}
                 {!isHomeRoute && (
-                  <CreditBadge
-                    balance={creditBalance}
-                    open={creditSheetOpen}
-                    onOpenChange={setCreditSheetOpen}
-                  />
+                  <div className="flex items-center gap-2">
+                    <ThemeToggle />
+                    <CreditBadge
+                      balance={creditBalance}
+                      open={creditSheetOpen}
+                      onOpenChange={setCreditSheetOpen}
+                    />
+                  </div>
                 )}
               </div>
             </div>

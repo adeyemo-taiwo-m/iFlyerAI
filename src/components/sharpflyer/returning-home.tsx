@@ -20,6 +20,7 @@ import {
 import { useAppShell } from "@/components/sharpflyer/app-shell";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { FlyerCard } from "@/components/sharpflyer/flyer-card";
+import { ThemeToggle } from "@/components/sharpflyer/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenuItem,
@@ -360,7 +361,8 @@ export function ReturningUserHome({
     <div className="flex w-full flex-col">
       {/* Hero Band (Figma node 4219:3440) */}
       <section className="relative flex w-full flex-col items-center bg-transparent px-5 pb-10 pt-10 text-center md:px-8 lg:px-10 lg:pb-12 lg:pt-14">
-        <div className="absolute right-5 top-[-40px] z-20 lg:right-10 lg:top-[-48px]">
+        <div className="absolute right-5 top-[-40px] z-20 flex items-center gap-2 lg:right-10 lg:top-[-48px]">
+          <ThemeToggle />
           <CreditBadge
             balance={creditBalance}
             open={creditSheetOpen}

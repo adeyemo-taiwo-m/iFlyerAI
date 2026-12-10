@@ -35,6 +35,7 @@ export default async function Home() {
         initialBalance={initialBalance}
         userEmail={authRes.value.user.email}
         accountName={accountName}
+        initialTheme={authRes.value.profile.theme_preference}
         isAuthenticated
       >
         <ReturningUserHome flyers={flyers} templates={templates} isAuthenticated />

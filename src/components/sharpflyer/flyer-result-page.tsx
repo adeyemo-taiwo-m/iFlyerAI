@@ -34,6 +34,7 @@ import {
 import { useAppShell } from "@/components/sharpflyer/app-shell";
 import { CreditBadge } from "@/components/sharpflyer/credit-badge";
 import { ExportSheet } from "@/components/sharpflyer/export-sheet";
+import { ThemeToggle } from "@/components/sharpflyer/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -752,6 +753,7 @@ export function FlyerResultPage({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          <ThemeToggle className="size-10" />
           <CreditBadge
             balance={creditBalance}
             open={creditSheetOpen}
