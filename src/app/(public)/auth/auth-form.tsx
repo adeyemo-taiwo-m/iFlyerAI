@@ -129,10 +129,17 @@ export function AuthSignInForm({
 
   const formHeading =
     method === "magic_link"
-      ? "Magic link sign in"
+      ? "Check your inbox"
       : mode === "signup"
-        ? "Join Us"
-        : "Sign In";
+        ? "Create your account"
+        : "Welcome back";
+
+  const formDescription =
+    method === "magic_link"
+      ? "We'll email you a one-time link to open your workspace."
+      : mode === "signup"
+        ? "Set up your workspace and start making flyers you can post today."
+        : "Sign in to keep working on your next flyer.";
 
   const submitLabel =
     method === "magic_link"
@@ -148,9 +155,9 @@ export function AuthSignInForm({
           : "Continue";
 
   return (
-    <div className="flex w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-border/60 bg-white p-3 shadow-2 sm:p-4 lg:flex-row">
+    <div className="flex w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-border/60 bg-background p-3 shadow-2 sm:p-4 lg:flex-row">
       {/* Left showcase box with FluxLines background */}
-      <aside className="relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-border/70 bg-white p-6 sm:p-8 lg:min-h-[600px] lg:w-[48%]">
+      <aside className="relative flex flex-col justify-between overflow-hidden rounded-[20px] border border-border/70 bg-background p-6 sm:p-8 lg:min-h-[600px] lg:w-[48%]">
         <div className="flux-lines-fade-bottom pointer-events-auto absolute inset-0">
           <FluxLines
             colors={[
@@ -177,7 +184,7 @@ export function AuthSignInForm({
 
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-              <h2 className="text-3xl font-semibold leading-tight tracking-tight text-[var(--color-primary-950)] sm:text-[34px]">
+              <h2 className="text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-[34px]">
                 {mode === "signup" ? (
                   <>
                     Start your <span className="text-brand">Journey</span>
@@ -188,7 +195,7 @@ export function AuthSignInForm({
                   </>
                 )}
               </h2>
-              <p className="max-w-sm text-body text-[var(--color-primary-800)]/80">
+              <p className="max-w-sm text-body text-muted-foreground">
                 Follow these simple steps to set up your brand and export ready-to-post flyers.
               </p>
             </div>
@@ -203,7 +210,7 @@ export function AuthSignInForm({
                       "flex flex-1 flex-col justify-between gap-4 rounded-[12px] p-4",
                       isActive
                         ? "bg-brand text-white shadow-1"
-                        : "border border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]",
+                        : "border border-border bg-surface text-foreground",
                     )}
                   >
                     <span
@@ -211,7 +218,7 @@ export function AuthSignInForm({
                         "inline-flex size-6 items-center justify-center rounded-full text-[11px] font-semibold",
                         isActive
                           ? "bg-white text-brand"
-                          : "bg-[var(--color-primary-100)] text-[var(--color-primary-700)]",
+                          : "bg-surface-2 text-muted-foreground",
                       )}
                     >
                       {item.step}
@@ -219,7 +226,7 @@ export function AuthSignInForm({
                     <span
                       className={cn(
                         "text-xs font-medium leading-snug",
-                        isActive ? "text-white" : "text-[var(--color-primary-900)]",
+                        isActive ? "text-white" : "text-foreground",
                       )}
                     >
                       {item.title}
@@ -233,19 +240,42 @@ export function AuthSignInForm({
       </aside>
 
       {/* Right auth form panel */}
-      <section className="flex flex-1 flex-col justify-center px-4 py-7 sm:px-10 sm:py-10">
+      <section className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-10 sm:py-10">
         <div className="mx-auto flex w-full max-w-sm flex-col gap-6">
-          <div className="flex flex-col items-center gap-1.5 text-center">
-            <h1 className="text-h1 font-semibold text-foreground">{formHeading}</h1>
-            {method === "magic_link" && (
-              <p className="text-small text-muted-foreground">
-                We&apos;ll email you a one-time link to open your workspace.
-              </p>
-            )}
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2 text-center">
+              <h1 className="text-[24px] font-semibold leading-[1.2] tracking-[-0.022em] text-foreground sm:text-[30px]">
+                {formHeading}
+              </h1>
+              <p className="text-small leading-relaxed text-muted-foreground">{formDescription}</p>
+            </div>
+
+            <div className="flex rounded-full bg-surface p-1" role="tablist" aria-label="Account access">
+              {(["signin", "signup"] as const).map((tab) => {
+                const isActive = mode === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => switchMode(tab)}
+                    className={cn(
+                      "flex h-10 flex-1 items-center justify-center rounded-full text-callout transition-[background-color,box-shadow,color] duration-150 ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      isActive
+                        ? "bg-background text-foreground shadow-1"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tab === "signin" ? "Sign in" : "Sign up"}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-            <div className="flex flex-col gap-1.5">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+            <div className="flex flex-col gap-2">
               <Label htmlFor="auth-email" className="text-small font-medium text-foreground">
                 Email address
               </Label>
@@ -258,13 +288,13 @@ export function AuthSignInForm({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={Boolean(error)}
-                className="h-11 rounded-xl border-transparent bg-surface px-3.5 focus-visible:border-ring"
+                className="h-12 rounded-xl border-transparent bg-surface px-4 text-body hover:border-transparent focus:border-transparent focus-visible:border-transparent focus-visible:ring-[3px] focus-visible:ring-brand/20 sm:h-11"
                 required
               />
             </div>
 
             {method === "password" && (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="auth-password" className="text-small font-medium text-foreground">
                   Password
                 </Label>
@@ -278,7 +308,7 @@ export function AuthSignInForm({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     aria-invalid={Boolean(error)}
-                    className="h-11 rounded-xl border-transparent bg-surface px-3.5 pr-11 focus-visible:border-ring"
+                    className="h-12 rounded-xl border-transparent bg-surface px-4 pr-12 text-body hover:border-transparent focus:border-transparent focus-visible:border-transparent focus-visible:ring-[3px] focus-visible:ring-brand/20 sm:h-11"
                     minLength={mode === "signup" ? 6 : 1}
                     required
                   />
@@ -286,9 +316,9 @@ export function AuthSignInForm({
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute right-1 inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    {showPassword ? <EyeOff className="size-5" strokeWidth={1.75} /> : <Eye className="size-5" strokeWidth={1.75} />}
                   </button>
                 </div>
                 {mode === "signup" && (
@@ -303,9 +333,9 @@ export function AuthSignInForm({
             {error && (
               <p
                 role="alert"
-                className="flex items-start gap-2 rounded-xl bg-danger-tint px-3.5 py-2.5 text-small text-danger-text"
+                className="flex items-start gap-3 rounded-2xl bg-danger-tint p-4 text-small text-danger-text"
               >
-                <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                <CircleAlert className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} />
                 <span>{error}</span>
               </p>
             )}
@@ -313,9 +343,9 @@ export function AuthSignInForm({
             {notice && (
               <p
                 role="status"
-                className="flex items-start gap-2 rounded-xl bg-surface px-3.5 py-2.5 text-small text-foreground"
+                className="flex items-start gap-3 rounded-2xl bg-info-tint p-4 text-small text-brand-text"
               >
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-text" />
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-brand-text" strokeWidth={1.75} />
                 <span>{notice}</span>
               </p>
             )}
@@ -324,64 +354,38 @@ export function AuthSignInForm({
               type="submit"
               variant="brand"
               size="lg"
-              className="mt-1 h-11 w-full rounded-xl"
+              className="mt-1 w-full"
               disabled={submitting}
               aria-busy={submitting}
             >
-              {submitting && <Loader2 className="animate-spin" />}
+              {submitting && <Loader2 className="animate-spin" strokeWidth={1.75} />}
               <span>{submitLabel}</span>
             </Button>
           </form>
 
-          <p className="text-center text-small text-muted-foreground">
-            {mode === "signup" || method === "magic_link" ? (
-              <>
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => switchMode("signin")}
-                  className="font-semibold text-brand-text hover:underline"
-                >
-                  Log in
-                </button>
-              </>
-            ) : (
-              <>
-                Don&apos;t have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => switchMode("signup")}
-                  className="font-semibold text-brand-text hover:underline"
-                >
-                  Sign up
-                </button>
-              </>
-            )}
-          </p>
-
           <div className="flex items-center gap-3">
             <span className="h-px flex-1 bg-border" />
-            <span className="text-small text-muted-foreground">Or</span>
+            <span className="text-caption text-muted-foreground">or</span>
             <span className="h-px flex-1 bg-border" />
           </div>
 
           {method === "password" ? (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="lg"
-              className="h-11 w-full rounded-xl"
+              className="w-full"
               onClick={() => switchMethod("magic_link")}
             >
-              <Mail className="size-4" />
+              <Mail className="size-5" strokeWidth={1.75} />
               <span>Continue with magic link</span>
             </Button>
           ) : (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="lg"
-              className="h-11 w-full rounded-xl"
+              className="w-full"
               onClick={() => switchMethod("password")}
             >
               <span>Continue with email &amp; password</span>

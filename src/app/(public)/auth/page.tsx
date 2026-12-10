@@ -22,7 +22,7 @@ export default async function AuthPage({
   const initialMode = resolved.mode === "signup" ? "signup" : "signin";
 
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-white px-4 py-6 sm:px-6 sm:py-10">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-4 py-6 sm:px-6 sm:py-10">
       <div className="pointer-events-auto absolute inset-0 z-0">
         <FluxLines
           colors={[
