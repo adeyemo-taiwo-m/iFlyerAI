@@ -298,6 +298,11 @@ export async function storeRenderedAsset(input: {
   storageState?: StorageServiceState;
   dbState?: CoreDataStoreState;
 }): Promise<Result<AssetRow, AppError>> {
+  if (!input.storageState && !input.dbState && process.env.NODE_ENV !== "test") {
+    const { storeSupabaseRenderedAsset } = await import("@/server/storage/supabase");
+    return storeSupabaseRenderedAsset(input);
+  }
+
   const storageState = input.storageState ?? defaultStorageState;
   const dbState = input.dbState ?? getDefaultCoreDataStoreState();
   const assetId = randomUUID();

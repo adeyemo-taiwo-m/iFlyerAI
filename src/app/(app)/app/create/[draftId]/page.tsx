@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FlyerResultPage } from "@/components/sharpflyer/flyer-result-page";
 import { getAccountData } from "@/server/account";
 import { getFlyerDraft } from "@/server/flyers";
-import { createSignedDownloadUrl } from "@/server/storage";
+import { createSupabaseSignedDownloadUrl } from "@/server/storage/supabase";
 
 export default async function FlyerEditorPage({
   params,
@@ -23,13 +23,13 @@ export default async function FlyerEditorPage({
 
   let brandLogoUrl: string | null = null;
   if (brand?.logo_asset_id) {
-    const signedLogo = createSignedDownloadUrl(userId, brand.logo_asset_id);
+    const signedLogo = await createSupabaseSignedDownloadUrl(userId, brand.logo_asset_id);
     if (signedLogo.ok) brandLogoUrl = signedLogo.value.url;
   }
 
   const initialProductPhotos: Array<{ assetId: string; url: string }> = [];
   for (const assetId of flyer.content.productImageAssetIds) {
-    const signed = createSignedDownloadUrl(userId, assetId);
+    const signed = await createSupabaseSignedDownloadUrl(userId, assetId);
     if (signed.ok) {
       initialProductPhotos.push({ assetId, url: signed.value.url });
     }

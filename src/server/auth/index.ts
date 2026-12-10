@@ -6,11 +6,9 @@ import { readServerEnv } from "@/lib/env";
 import { createAppError, type AppError } from "@/lib/errors";
 import { enforceAuthRateLimit } from "@/server/auth/rate-limit";
 import { grantCredits } from "@/server/credits";
-import {
-  CoreRepository,
-  getDefaultCoreDataStoreState,
-  type CoreDataStoreState,
-} from "@/server/db/client";
+import { type CoreDataStoreState } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
+import { getSupabaseServerClient } from "@/server/supabase/server";
 import type { ProfileRow } from "@/types/database";
 import { err, ok, type Result } from "@/types/result";
 
@@ -64,6 +62,22 @@ export function decodeSessionToken(token: string | undefined): SessionUser | nul
 }
 
 async function readSessionUserFromCookies(): Promise<SessionUser | null> {
+  if (process.env.NODE_ENV !== "test") {
+    try {
+      const supabase = await getSupabaseServerClient();
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) return null;
+      return {
+        id: data.user.id,
+        email: data.user.email ?? "",
+        emailVerified: Boolean(data.user.email_confirmed_at),
+        phone: data.user.phone ?? undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const { cookies } = await import("next/headers");
     const cookieStore = await cookies();
@@ -101,14 +115,14 @@ function ensureNonBrowser(): void {
  */
 export async function ensureUserBootstrapped(
   user: SessionUser,
-  state: CoreDataStoreState = getDefaultCoreDataStoreState(),
+  state?: CoreDataStoreState,
 ): Promise<Result<ProfileRow, AppError>> {
   ensureNonBrowser();
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
 
-  let profileRes = serviceRepo.getProfile(user.id);
+  let profileRes = await serviceRepo.getProfile(user.id);
   if (!profileRes.ok) {
-    profileRes = serviceRepo.insertProfile({
+    profileRes = await serviceRepo.insertProfile({
       id: user.id,
       onboarding_state: "not_started",
       theme_preference: "system",
@@ -129,7 +143,7 @@ export async function ensureUserBootstrapped(
     );
     if (!grantRes.ok) return grantRes;
 
-    const updatedRes = serviceRepo.updateProfile(user.id, {
+    const updatedRes = await serviceRepo.updateProfile(user.id, {
       starter_credits_granted: true,
     });
     if (!updatedRes.ok) return updatedRes;
@@ -155,8 +169,7 @@ export async function requireUser(
     return err(createAppError("UNAUTHENTICATED"));
   }
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const profileRes = await ensureUserBootstrapped(user, state);
+  const profileRes = await ensureUserBootstrapped(user, options.state);
   if (!profileRes.ok) return profileRes;
 
   return ok({

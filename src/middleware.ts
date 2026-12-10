@@ -7,7 +7,8 @@ export const AUTH_ADMIN_COOKIE = "sf-admin-session";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const hasSessionCookie = Boolean(request.cookies.get(AUTH_ACCESS_COOKIE)?.value);
+  const hasSessionCookie = Boolean(request.cookies.get(AUTH_ACCESS_COOKIE)?.value)
+    || request.cookies.getAll().some(({ name }) => /^sb-.+-auth-token(?:\.[0-9]+)?$/.test(name));
   // Note: Admin routes also run server-side `requireAdmin()` against the DB profile on every request.
   const hasAdminFlag = request.cookies.get(AUTH_ADMIN_COOKIE)?.value === "1";
 

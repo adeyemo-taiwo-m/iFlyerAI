@@ -7,10 +7,9 @@ import {
 import type { FlyerFormat } from "@/schemas/format";
 import type { Template } from "@/schemas/template";
 import {
-  CoreRepository,
-  getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import { loadTemplate, type LoadedTemplate } from "@/server/templates/load";
 import type { TemplateRow } from "@/types/database";
 import { ok, type Result } from "@/types/result";
@@ -49,16 +48,16 @@ export type ListTemplatesFilters = {
 export async function syncTemplates(options?: {
   state?: CoreDataStoreState;
 }): Promise<Result<TemplateRow[], AppError>> {
-  const state = options?.state ?? getDefaultCoreDataStoreState();
+  const state = options?.state;
 
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
   const synced: TemplateRow[] = [];
 
   for (const entry of UPLOADED_FLYER_TEMPLATES) {
     const template = createUploadedFlyerTemplate(entry);
     const { meta, formats } = template;
     const definitionHash = computeTemplateDefinitionHash(template, entry.assetPath);
-    const upsertRes = serviceRepo.upsertTemplate({
+    const upsertRes = await serviceRepo.upsertTemplate({
       id: meta.id,
       version: meta.version,
       title: meta.title,

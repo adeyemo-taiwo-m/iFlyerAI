@@ -1,5 +1,5 @@
 import { BrandProfile } from "@/components/sharpflyer/brand-profile";
-import { createSignedDownloadUrl } from "@/server/storage";
+import { createSupabaseSignedDownloadUrl } from "@/server/storage/supabase";
 import { getAccountData } from "@/server/account";
 
 export default async function BrandProfilePage() {
@@ -8,7 +8,7 @@ export default async function BrandProfilePage() {
   const { brand } = accountRes.value;
   let logoUrl: string | null = null;
   if (brand?.logo_asset_id) {
-    const signed = createSignedDownloadUrl(accountRes.value.profile.id, brand.logo_asset_id);
+    const signed = await createSupabaseSignedDownloadUrl(accountRes.value.profile.id, brand.logo_asset_id);
     if (signed.ok) logoUrl = signed.value.url;
   }
   return <BrandProfile initialBrand={brand} initialLogoUrl={logoUrl} />;

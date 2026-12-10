@@ -1,15 +1,11 @@
 "use server";
 
-import { createHash } from "node:crypto";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import {
-  AUTH_ACCESS_COOKIE,
-  AUTH_ADMIN_COOKIE,
-  encodeSessionToken,
   requestEmailMagicLink,
   requireUser,
 } from "@/server/auth";
@@ -18,6 +14,11 @@ import {
   createSignedDownloadUrl,
   requestUploadUrl,
 } from "@/server/storage";
+import {
+  confirmSupabaseUpload,
+  createSupabaseSignedDownloadUrl,
+  requestSupabaseUploadUrl,
+} from "@/server/storage/supabase";
 import {
   createDraftFromTemplate,
   deleteFlyer,
@@ -33,7 +34,8 @@ import {
   type FlyerDownloadLink,
   type PreviewRenderResult,
 } from "@/server/flyers";
-import { CoreRepository, getDefaultCoreDataStoreState } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
+import { getSupabaseServerClient } from "@/server/supabase/server";
 import type { AssetRow, FlyerRow } from "@/types/database";
 import type { FlyerListItem } from "@/server/flyers";
 import type { RenderIssue } from "@/types/render";
@@ -44,13 +46,9 @@ const signInSchema = z.object({
   redirectTo: z.string().optional(),
 });
 
-function deterministicUserIdFromEmail(email: string): string {
-  const hex = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
 /**
- * Signs in a user via email magic link / Google or establishes a verified session cookie.
+ * Sends a real Supabase Auth magic link. The session is established only after
+ * the callback exchanges the one-time code for a verified session.
  */
 export async function signInAction(rawInput: {
   email: string;
@@ -66,47 +64,30 @@ export async function signInAction(rawInput: {
     );
   }
 
+  const headerStore = await headers();
+  const ip = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() || headerStore.get("x-real-ip") || "unknown";
   const magicRes = await requestEmailMagicLink({
     email: parsed.data.email,
-    ip: "127.0.0.1",
+    ip,
   });
   if (!magicRes.ok) return magicRes;
-
-  const user = {
-    id: deterministicUserIdFromEmail(parsed.data.email),
-    email: parsed.data.email.trim().toLowerCase(),
-    emailVerified: true,
-  };
-
-  const bootstrapRes = await requireUser({ sessionUser: user });
-  if (!bootstrapRes.ok) return bootstrapRes;
-
-  const token = encodeSessionToken(user);
-  const cookieStore = await cookies();
-  cookieStore.set(AUTH_ACCESS_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
 
   const safeRedirect =
     parsed.data.redirectTo &&
     parsed.data.redirectTo.startsWith("/") &&
     !parsed.data.redirectTo.startsWith("//")
       ? parsed.data.redirectTo
-      : "/app";
+    : "/app";
 
   return ok({
-    redirectTo: safeRedirect,
+    redirectTo: `/auth?sent=1&next=${encodeURIComponent(safeRedirect)}`,
     message: magicRes.value.message,
   });
 }
 
 export async function signOutAction(): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.delete(AUTH_ACCESS_COOKIE);
-  cookieStore.delete(AUTH_ADMIN_COOKIE);
+  const supabase = await getSupabaseServerClient();
+  await supabase.auth.signOut();
   redirect("/auth");
 }
 
@@ -205,11 +186,7 @@ export async function toggleFlyerFavoriteAction(
 ): Promise<Result<boolean, AppError>> {
   const authRes = await requireUser();
   if (!authRes.ok) return authRes;
-  const state = getDefaultCoreDataStoreState();
-  const repo = new CoreRepository(
-    { role: "authenticated", userId: authRes.value.user.id },
-    state,
-  );
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id });
   return repo.setFlyerFavorite(flyerId, favorite);
 }
 
@@ -233,7 +210,9 @@ export async function requestAssetUploadAction(input: {
   const authRes = await requireUser();
   if (!authRes.ok) return authRes;
 
-  const sessionRes = requestUploadUrl(authRes.value.user.id, input);
+  const sessionRes = process.env.NODE_ENV === "test"
+    ? requestUploadUrl(authRes.value.user.id, input)
+    : await requestSupabaseUploadUrl(authRes.value.user.id, input);
   if (!sessionRes.ok) return sessionRes;
 
   return ok({
@@ -259,13 +238,14 @@ export async function confirmAssetUploadAction(uploadId: string): Promise<
   const authRes = await requireUser();
   if (!authRes.ok) return authRes;
 
-  const confirmedRes = await confirmUpload(authRes.value.user.id, uploadId);
+  const confirmedRes = process.env.NODE_ENV === "test"
+    ? await confirmUpload(authRes.value.user.id, uploadId)
+    : await confirmSupabaseUpload(authRes.value.user.id, uploadId);
   if (!confirmedRes.ok) return confirmedRes;
 
-  const signedRes = createSignedDownloadUrl(
-    authRes.value.user.id,
-    confirmedRes.value.id,
-  );
+  const signedRes = process.env.NODE_ENV === "test"
+    ? createSignedDownloadUrl(authRes.value.user.id, confirmedRes.value.id)
+    : await createSupabaseSignedDownloadUrl(authRes.value.user.id, confirmedRes.value.id);
   if (!signedRes.ok) return signedRes;
 
   return ok({

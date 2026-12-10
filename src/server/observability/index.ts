@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { CoreDataStoreState } from "@/server/db/client";
-import { CoreRepository } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import type { FlyerFormat } from "@/schemas/format";
 
 export function newCorrelationId(): string {
@@ -21,8 +21,8 @@ export type RenderObservation = {
   errorCode?: string | null;
 };
 
-export function logRenderJob(input: RenderObservation, state: CoreDataStoreState): void {
-  const result = new CoreRepository({ role: "service_role" }, state).insertRenderJob({
+export async function logRenderJob(input: RenderObservation, state?: CoreDataStoreState): Promise<void> {
+  const result = await getRuntimeRepository({ role: "service_role" }, state).insertRenderJob({
     job_id: input.jobId,
     correlation_id: input.correlationId ?? null,
     user_id: input.userId ?? null,

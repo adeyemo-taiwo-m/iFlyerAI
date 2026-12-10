@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import {
+  callSupabaseRpc,
   getDefaultCoreDataStoreState,
   type CoreDataStoreState,
   type DbActor,
 } from "@/server/db/client";
+import { getSupabaseAdminClient } from "@/server/supabase/admin";
 import type { CreditLedgerRow, CreditReason } from "@/types/database";
 import { err, ok, type Result } from "@/types/result";
 
@@ -69,13 +71,19 @@ export async function getBalance(
     return err(createAppError("VALIDATION_FAILED", "User ID is required."));
   }
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const actor: DbActor = options.actor ?? { role: "service_role" };
 
   if (actor.role !== "service_role" && (actor.role !== "authenticated" || actor.userId !== userId)) {
     return err(createAppError("FORBIDDEN", "You do not have permission to access this balance."));
   }
 
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    const { data, error } = await getSupabaseAdminClient().from("credit_ledger").select("delta").eq("user_id", userId);
+    if (error) return err(createAppError("INTERNAL"));
+    return ok((data as Array<{ delta: number }>).reduce((sum, row) => sum + row.delta, 0));
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
   return ok(computeLedgerBalance(state, userId));
 }
 
@@ -87,13 +95,19 @@ export async function listLedgerEntries(
   options: CreditServiceOptions = {},
 ): Promise<Result<CreditLedgerRow[], AppError>> {
   ensureNonBrowser();
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const actor: DbActor = options.actor ?? { role: "service_role" };
 
   if (actor.role !== "service_role" && (actor.role !== "authenticated" || actor.userId !== userId)) {
     return err(createAppError("FORBIDDEN", "You do not have permission to access this ledger."));
   }
 
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    const { data, error } = await getSupabaseAdminClient().from("credit_ledger").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+    if (error) return err(createAppError("INTERNAL"));
+    return ok((data ?? []) as CreditLedgerRow[]);
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
   const rows = state.creditLedger
     .filter((entry) => entry.user_id === userId)
     .map((entry) => ({ ...entry }));
@@ -112,7 +126,6 @@ export async function consumeCredit(
   options: CreditServiceOptions = {},
 ): Promise<Result<number, AppError>> {
   ensureNonBrowser();
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const actor: DbActor = options.actor ?? { role: "service_role" };
 
   if (actor.role !== "service_role") {
@@ -123,6 +136,14 @@ export async function consumeCredit(
     return err(createAppError("VALIDATION_FAILED", "User ID and export reference ID are required."));
   }
 
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    return callSupabaseRpc<number>("consume_credit", {
+      p_user_id: userId,
+      p_reference_id: referenceId,
+    }, { useServiceRole: true });
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
   return withUserAdvisoryLock(state, userId, () => {
     const existing = state.creditLedger.find(
       (entry) =>
@@ -163,7 +184,6 @@ export async function refundCredit(
   options: CreditServiceOptions = {},
 ): Promise<Result<number, AppError>> {
   ensureNonBrowser();
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const actor: DbActor = options.actor ?? { role: "service_role" };
 
   if (actor.role !== "service_role") {
@@ -174,6 +194,14 @@ export async function refundCredit(
     return err(createAppError("VALIDATION_FAILED", "User ID and export reference ID are required."));
   }
 
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    return callSupabaseRpc<number>("refund_credit", {
+      p_user_id: userId,
+      p_reference_id: referenceId,
+    }, { useServiceRole: true });
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
   return withUserAdvisoryLock(state, userId, () => {
     const alreadyRefunded = state.creditLedger.find(
       (entry) =>
@@ -221,7 +249,6 @@ export async function grantCredits(
   options: CreditServiceOptions = {},
 ): Promise<Result<number, AppError>> {
   ensureNonBrowser();
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const actor: DbActor = options.actor ?? { role: "service_role" };
 
   if (actor.role !== "service_role") {
@@ -236,6 +263,16 @@ export async function grantCredits(
     return err(createAppError("VALIDATION_FAILED", "Invalid credit grant reason."));
   }
 
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    return callSupabaseRpc<number>("grant_credits", {
+      p_user_id: userId,
+      p_amount: amount,
+      p_reason: reason,
+      p_reference_id: referenceId,
+    }, { useServiceRole: true });
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
   return withUserAdvisoryLock(state, userId, () => {
     const existing = state.creditLedger.find(
       (entry) =>

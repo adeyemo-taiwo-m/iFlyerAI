@@ -3,10 +3,10 @@ import { normalizePhone } from "@/lib/phone";
 import { BrandProfileInputSchema, OnboardingInputSchema, type BrandProfileInput, type OnboardingInput } from "@/schemas/account";
 import { requireUser, type SessionUser } from "@/server/auth";
 import {
-  CoreRepository,
   getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import { getDefaultStorageServiceState, type StorageServiceState } from "@/server/storage";
 import type { BrandProfileRow, ProfileRow } from "@/types/database";
 import { err, ok, type Result } from "@/types/result";
@@ -50,9 +50,8 @@ function normalizeBrandInput(input: BrandProfileInput | OnboardingInput): Result
 export async function getAccountData(options: AccountServiceOptions = {}): Promise<Result<{ profile: ProfileRow; brand: BrandProfileRow | null }, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
-  const brandRes = repo.getBrandProfile(authRes.value.user.id);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
+  const brandRes = await repo.getBrandProfile(authRes.value.user.id);
   return ok({ profile: authRes.value.profile, brand: brandRes.ok ? brandRes.value : null });
 }
 
@@ -67,10 +66,9 @@ export async function saveBrandProfile(
   const normalized = normalizeBrandInput(parsed.data);
   if (!normalized.ok) return normalized;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
   if (normalized.value.logoAssetId) {
-    const assetRes = repo.getAsset(normalized.value.logoAssetId);
+    const assetRes = await repo.getAsset(normalized.value.logoAssetId);
     if (!assetRes.ok || assetRes.value.kind !== "logo") return err(createAppError("VALIDATION_FAILED", "Choose a valid uploaded logo."));
   }
   return repo.upsertBrandProfile({
@@ -99,13 +97,12 @@ export async function saveOnboarding(
   const normalized = normalizeBrandInput(parsed.data);
   if (!normalized.ok) return normalized;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
   if (normalized.value.logoAssetId) {
-    const assetRes = repo.getAsset(normalized.value.logoAssetId);
+    const assetRes = await repo.getAsset(normalized.value.logoAssetId);
     if (!assetRes.ok || assetRes.value.kind !== "logo") return err(createAppError("VALIDATION_FAILED", "Choose a valid uploaded logo."));
   }
-  const brandRes = repo.upsertBrandProfile({
+  const brandRes = await repo.upsertBrandProfile({
     user_id: authRes.value.user.id,
     business_name: normalized.value.businessName,
     tagline: normalized.value.tagline,
@@ -119,7 +116,7 @@ export async function saveOnboarding(
     font_family: normalized.value.fontFamily,
   });
   if (!brandRes.ok) return brandRes;
-  const profileRes = repo.updateProfile(authRes.value.user.id, {
+  const profileRes = await repo.updateProfile(authRes.value.user.id, {
     business_name_default: normalized.value.businessName,
     business_type: parsed.data.businessType,
     onboarding_state: "completed",
@@ -131,8 +128,7 @@ export async function saveOnboarding(
 export async function skipOnboarding(options: AccountServiceOptions = {}): Promise<Result<ProfileRow, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
   return repo.updateProfile(authRes.value.user.id, { onboarding_state: "skipped" });
 }
 
@@ -143,8 +139,7 @@ export async function updateTheme(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
   if (theme !== "light" && theme !== "dark" && theme !== "system") return err(createAppError("VALIDATION_FAILED", "Choose Light, Dark, or System."));
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
   return repo.updateProfile(authRes.value.user.id, { theme_preference: theme });
 }
 

@@ -8,6 +8,7 @@ import { extensionFromMimeType, sanitizeDownloadFilename } from "@/lib/formats";
 import { parsePriceInput } from "@/lib/money";
 import { normalizePhone } from "@/lib/phone";
 import {
+  computeTemplateDefinitionHash,
   getUploadedFlyerAsset,
   getUploadedFlyerAssetByImageSrc,
   type UploadedFlyerCatalogEntry,
@@ -19,19 +20,19 @@ import { requireUser, requireVerifiedUser, type SessionUser } from "@/server/aut
 import { track } from "@/server/analytics";
 import { consumeCredit, refundCredit } from "@/server/credits";
 import {
-  CoreRepository,
-  getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import type { LLMProvider } from "@/server/ai/providers";
 import { resolveFlyerRevision } from "@/server/flyers/revisions";
 import { getDefaultRenderClient, type RenderClient } from "@/server/render/client";
 import {
   createSignedDownloadUrl,
-  getDefaultStorageServiceState,
   storeRenderedAsset,
   type StorageServiceState,
 } from "@/server/storage";
+import { createSupabaseSignedDownloadUrl } from "@/server/storage/supabase";
+import { getSupabaseAdminClient } from "@/server/supabase/admin";
 import { loadTemplate } from "@/server/templates/load";
 import { logRenderJob, newCorrelationId } from "@/server/observability";
 import type { FlyerRow, FlyerVersionRow } from "@/types/database";
@@ -176,12 +177,12 @@ function stableContentSignature(
   return createHash("sha256").update(canonical).digest("hex");
 }
 
-function resolveUserBrandColors(
+async function resolveUserBrandColors(
   userId: string,
-  dbState: CoreDataStoreState,
-): { primary?: string; secondary?: string } | undefined {
-  const repo = new CoreRepository({ role: "authenticated", userId }, dbState);
-  const brandRes = repo.getBrandProfile(userId);
+  dbState?: CoreDataStoreState,
+): Promise<{ primary?: string; secondary?: string } | undefined> {
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, dbState);
+  const brandRes = await repo.getBrandProfile(userId);
   if (!brandRes.ok) return undefined;
   const primary = brandRes.value.primary_color?.trim() || undefined;
   const secondary = brandRes.value.secondary_color?.trim() || undefined;
@@ -192,18 +193,25 @@ function resolveUserBrandColors(
   };
 }
 
-function resolveAssetDataUrl(
+async function resolveAssetDataUrl(
   userId: string,
   assetId: string | undefined,
-  dbState: CoreDataStoreState,
-  storageState: StorageServiceState,
-): string | undefined {
+  dbState?: CoreDataStoreState,
+  storageState?: StorageServiceState,
+): Promise<string | undefined> {
   if (!assetId) return undefined;
-  const repo = new CoreRepository({ role: "authenticated", userId }, dbState);
-  const assetRes = repo.getAsset(assetId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, dbState);
+  const assetRes = await repo.getAsset(assetId);
   if (!assetRes.ok || assetRes.value.deleted_at) return undefined;
 
-  const bytes = storageState.storedObjects.get(assetRes.value.bucket_path);
+  let bytes: Buffer | undefined;
+  if (storageState) {
+    bytes = storageState.storedObjects.get(assetRes.value.bucket_path);
+  } else {
+    const downloaded = await getSupabaseAdminClient().storage.from(assetRes.value.bucket).download(assetRes.value.bucket_path);
+    if (!downloaded.data || downloaded.error) return undefined;
+    bytes = Buffer.from(await downloaded.data.arrayBuffer());
+  }
   if (!bytes) return undefined;
   return `data:${assetRes.value.mime_type};base64,${bytes.toString("base64")}`;
 }
@@ -224,20 +232,27 @@ async function loadCatalogAssetDataUrl(
   }
 }
 
-function resolvePreviewAssetSource(
+async function resolvePreviewAssetSource(
   userId: string,
   assetId: string,
-  dbState: CoreDataStoreState,
-  storageState: StorageServiceState,
-): Result<ResolvedRenderedSource | null, AppError> {
-  const repo = new CoreRepository({ role: "authenticated", userId }, dbState);
-  const assetRes = repo.getAsset(assetId);
+  dbState?: CoreDataStoreState,
+  storageState?: StorageServiceState,
+): Promise<Result<ResolvedRenderedSource | null, AppError>> {
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, dbState);
+  const assetRes = await repo.getAsset(assetId);
   if (!assetRes.ok) return assetRes;
 
   const asset = assetRes.value;
   if (asset.deleted_at || asset.kind !== "preview") return ok(null);
 
-  const bytes = storageState.storedObjects.get(asset.bucket_path);
+  let bytes: Buffer | undefined;
+  if (storageState) {
+    bytes = storageState.storedObjects.get(asset.bucket_path);
+  } else {
+    const downloaded = await getSupabaseAdminClient().storage.from(asset.bucket).download(asset.bucket_path);
+    if (!downloaded.data || downloaded.error) return ok(null);
+    bytes = Buffer.from(await downloaded.data.arrayBuffer());
+  }
   if (!bytes) return ok(null);
 
   return ok({
@@ -252,13 +267,13 @@ async function resolveExportRenderedSource(input: {
   flyer: FlyerRow;
   previewAssetId?: string | null;
   previewImageUrl?: string | null;
-  dbState: CoreDataStoreState;
-  storageState: StorageServiceState;
+  dbState?: CoreDataStoreState;
+  storageState?: StorageServiceState;
 }): Promise<Result<ResolvedRenderedSource | null, AppError>> {
   const { userId, flyer, previewAssetId, previewImageUrl, dbState, storageState } = input;
 
   if (previewAssetId) {
-    const res = resolvePreviewAssetSource(userId, previewAssetId, dbState, storageState);
+    const res = await resolvePreviewAssetSource(userId, previewAssetId, dbState, storageState);
     if (!res.ok) {
       if (res.error.code === "FORBIDDEN") return res;
     } else if (res.value) {
@@ -269,7 +284,7 @@ async function resolveExportRenderedSource(input: {
   if (previewImageUrl) {
     const downloadMatch = DOWNLOAD_ASSET_URL_PATTERN.exec(previewImageUrl.trim());
     if (downloadMatch?.[1]) {
-      const res = resolvePreviewAssetSource(userId, downloadMatch[1], dbState, storageState);
+      const res = await resolvePreviewAssetSource(userId, downloadMatch[1], dbState, storageState);
       if (!res.ok) {
         if (res.error.code === "FORBIDDEN") return res;
       } else if (res.value) {
@@ -295,7 +310,7 @@ async function resolveExportRenderedSource(input: {
   }
 
   if (flyer.preview_asset_id) {
-    const res = resolvePreviewAssetSource(userId, flyer.preview_asset_id, dbState, storageState);
+    const res = await resolvePreviewAssetSource(userId, flyer.preview_asset_id, dbState, storageState);
     if (res.ok && res.value) {
       return ok(res.value);
     }
@@ -412,17 +427,31 @@ export async function createDraftFromTemplate(
       ? parsed.data.themeId
       : template.palettes[0]!.id;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
+  const templatePersistRes = await serviceRepo.upsertTemplate({
+    id: template.meta.id,
+    version: template.meta.version,
+    title: template.meta.title,
+    category: template.meta.category,
+    tags: template.meta.tags,
+    style: template.meta.style,
+    formats: supportedFormats,
+    status: "published",
+    license: template.meta.license,
+    definition_hash: computeTemplateDefinitionHash(template, getUploadedFlyerAsset(template.meta.id)?.assetPath ?? template.meta.id),
+  });
+  if (!templatePersistRes.ok) return templatePersistRes;
   const productImageAssetIds = Array.from(new Set(parsed.data.productImageAssetIds));
   for (const assetId of productImageAssetIds) {
-    const assetRes = repo.getAsset(assetId);
+    const assetRes = await repo.getAsset(assetId);
     if (!assetRes.ok || assetRes.value.deleted_at || assetRes.value.kind !== "product_image") {
       return err(createAppError("VALIDATION_FAILED", "Choose a valid uploaded product photo."));
     }
   }
-  const brandRes = repo.getBrandProfile(userId);
+  const brandRes = await repo.getBrandProfile(userId);
 
   const useBrandKit = parsed.data.applyBrandKit;
   const trimmedDescription = parsed.data.description?.trim() || "";
@@ -468,7 +497,7 @@ export async function createDraftFromTemplate(
     format: chosenFormat,
   };
 
-  const result = repo.insertFlyer({
+  const result = await repo.insertFlyer({
     user_id: userId,
     title: derivedTitle.slice(0, 120),
     template_id: template.meta.id,
@@ -508,11 +537,11 @@ export async function getFlyerDraft(
   });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
 
-  const flyerRes = repo.getFlyer(flyerId);
+  const flyerRes = await repo.getFlyer(flyerId);
   if (!flyerRes.ok) return flyerRes;
   const flyer = flyerRes.value;
 
@@ -522,30 +551,28 @@ export async function getFlyerDraft(
   let previewUrl: string | null = null;
   let previewAssetId: string | null = null;
   if (flyer.preview_asset_id) {
-    const assetRes = repo.getAsset(flyer.preview_asset_id);
+    const assetRes = await repo.getAsset(flyer.preview_asset_id);
     if (assetRes.ok && !assetRes.value.deleted_at && assetRes.value.kind === "preview") {
       previewAssetId = assetRes.value.id;
     }
-    const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, {
-      dbState: state,
-      expiresInSeconds: 1800,
-    });
+    const signed = state
+      ? createSignedDownloadUrl(userId, flyer.preview_asset_id, { dbState: state, expiresInSeconds: 1800 })
+      : await createSupabaseSignedDownloadUrl(userId, flyer.preview_asset_id, 1800);
     if (signed.ok) {
       previewUrl = signed.value.url;
     }
   }
 
   const versions: FlyerHistoryItem[] = [];
-  const versionsRes = repo.listFlyerVersions(flyer.id);
+  const versionsRes = await repo.listFlyerVersions(flyer.id);
   if (versionsRes.ok) {
     for (const version of versionsRes.value) {
       const assetId = version.preview_asset_id ?? version.export_asset_id ?? null;
       let imageUrl: string | null = null;
       if (assetId) {
-        const signed = createSignedDownloadUrl(userId, assetId, {
-          dbState: state,
-          expiresInSeconds: 1800,
-        });
+        const signed = state
+          ? createSignedDownloadUrl(userId, assetId, { dbState: state, expiresInSeconds: 1800 })
+          : await createSupabaseSignedDownloadUrl(userId, assetId, 1800);
         if (signed.ok) imageUrl = signed.value.url;
       }
       versions.push({
@@ -591,11 +618,11 @@ export async function saveDraft(
     );
   }
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
 
-  const existingRes = repo.getFlyer(flyerId);
+  const existingRes = await repo.getFlyer(flyerId);
   if (!existingRes.ok) return existingRes;
 
   const templateRes = await loadTemplate(existingRes.value.template_id, existingRes.value.template_version);
@@ -645,8 +672,8 @@ export async function renameFlyer(
     );
   }
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
+  const state = options.state;
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
   return repo.updateFlyer(flyerId, {
     title: parsed.data.title,
   });
@@ -672,8 +699,8 @@ export async function requestPreviewRender(
   if (!savedRes.ok) return savedRes;
 
   let flyer = savedRes.value;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const storageState = options.storageState ?? getDefaultStorageServiceState();
+  const state = options.state;
+  const storageState = options.storageState;
   const renderClient = options.renderClient ?? getDefaultRenderClient();
   const userId = flyer.user_id;
   const correlationId = options.correlationId ?? newCorrelationId();
@@ -705,7 +732,7 @@ export async function requestPreviewRender(
         ...flyer.content,
         themeId: revisionRes.value.themeId,
       };
-      const themeSaveRes = new CoreRepository({ role: "authenticated", userId }, state).updateFlyer(
+      const themeSaveRes = await getRuntimeRepository({ role: "authenticated", userId }, state).updateFlyer(
         flyer.id,
         {
           theme_id: effectiveContent.themeId,
@@ -718,11 +745,11 @@ export async function requestPreviewRender(
     }
   }
 
-  const logoUrl = resolveAssetDataUrl(userId, effectiveContent.logoAssetId, state, storageState);
-  const productImageUrls = effectiveContent.productImageAssetIds
-    .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
+  const logoUrl = await resolveAssetDataUrl(userId, effectiveContent.logoAssetId, state, storageState);
+  const productImageUrls = (await Promise.all(effectiveContent.productImageAssetIds
+    .map((id) => resolveAssetDataUrl(userId, id, state, storageState))))
     .filter((u): u is string => Boolean(u));
-  const brandColors = resolveUserBrandColors(userId, state);
+  const brandColors = await resolveUserBrandColors(userId, state);
 
   const renderRes = await renderClient.render({
     jobId,
@@ -745,11 +772,11 @@ export async function requestPreviewRender(
   });
 
   if (!renderRes.ok) {
-    logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: flyer.content.format, purpose: "preview", result: "failed", errorCode: renderRes.error.code }, state);
+    await logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: flyer.content.format, purpose: "preview", result: "failed", errorCode: renderRes.error.code }, state);
     void track("preview_failed", { format: flyer.content.format }, { userId, correlationId, state });
     return renderRes;
   }
-  logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: flyer.content.format, purpose: "preview", durationMs: renderRes.value.metrics.durationMs, result: "succeeded" }, state);
+  await logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: flyer.content.format, purpose: "preview", durationMs: renderRes.value.metrics.durationMs, result: "succeeded" }, state);
   void track("preview_generated", { format: flyer.content.format }, { userId, correlationId, state });
 
   const dimensions = FORMAT_SIZES[flyer.content.format];
@@ -768,19 +795,20 @@ export async function requestPreviewRender(
   });
   if (!assetRes.ok) return assetRes;
 
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const updatedFlyerRes = repo.updateFlyer(flyer.id, {
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
+  const updatedFlyerRes = await repo.updateFlyer(flyer.id, {
     status: "rendered",
     preview_asset_id: assetRes.value.id,
   });
   if (!updatedFlyerRes.ok) return updatedFlyerRes;
 
-  const existingVersionsRes = repo.listFlyerVersions(flyer.id);
+  const existingVersionsRes = await repo.listFlyerVersions(flyer.id);
   if (!existingVersionsRes.ok) return existingVersionsRes;
   const nextVersionNumber = existingVersionsRes.value.length > 0
     ? Math.max(...existingVersionsRes.value.map((version) => version.version_number)) + 1
     : 1;
-  const versionRes = new CoreRepository({ role: "service_role" }, state).insertFlyerVersion({
+  const versionRes = await serviceRepo.insertFlyerVersion({
     flyer_id: flyer.id,
     user_id: userId,
     version_number: nextVersionNumber,
@@ -795,10 +823,9 @@ export async function requestPreviewRender(
   });
   if (!versionRes.ok) return versionRes;
 
-  const signedRes = createSignedDownloadUrl(userId, assetRes.value.id, {
-    dbState: state,
-    expiresInSeconds: 1800,
-  });
+  const signedRes = state
+    ? createSignedDownloadUrl(userId, assetRes.value.id, { dbState: state, expiresInSeconds: 1800 })
+    : await createSupabaseSignedDownloadUrl(userId, assetRes.value.id, 1800);
   if (!signedRes.ok) return signedRes;
 
   return ok({
@@ -838,21 +865,21 @@ export async function exportFlyer(
   });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const storageState = options.storageState ?? getDefaultStorageServiceState();
+  const state = options.state;
+  const storageState = options.storageState;
   const renderClient = options.renderClient ?? getDefaultRenderClient();
   const userId = authRes.value.user.id;
   const correlationId = options.correlationId ?? newCorrelationId();
-  const userRepo = new CoreRepository({ role: "authenticated", userId }, state);
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const userRepo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
 
   return withFlyerExportLock(flyerId, async () => {
-    const flyerRes = userRepo.getFlyer(flyerId);
+    const flyerRes = await userRepo.getFlyer(flyerId);
     if (!flyerRes.ok) return flyerRes;
     const flyer = flyerRes.value;
     void track("export_started", { format: flyer.format }, { userId, correlationId, state });
 
-    const versionsRes = userRepo.listFlyerVersions(flyer.id);
+    const versionsRes = await userRepo.listFlyerVersions(flyer.id);
     if (!versionsRes.ok) return versionsRes;
     const existingVersions = versionsRes.value;
 
@@ -862,9 +889,9 @@ export async function exportFlyer(
         (v) => v.version_number === normalizedOptions.versionNumber && v.export_asset_id,
       );
       if (requestedVersion && requestedVersion.export_asset_id) {
-        const signed = createSignedDownloadUrl(userId, requestedVersion.export_asset_id, {
-          dbState: state,
-        });
+        const signed = state
+          ? createSignedDownloadUrl(userId, requestedVersion.export_asset_id, { dbState: state })
+          : await createSupabaseSignedDownloadUrl(userId, requestedVersion.export_asset_id);
         if (!signed.ok) return signed;
 
         const { getBalance } = await import("@/server/credits");
@@ -908,27 +935,31 @@ export async function exportFlyer(
 
     // Check if an already-exported version has the exact same content snapshot, source artwork, fileType, and scale
     const requestedSignature = stableContentSignature(content, fileType, scale, sourceAssetHash);
-    const matchingExisting = existingVersions.find((v) => {
-      if (!v.export_asset_id) return false;
-      const assetRes = serviceRepo.getAsset(v.export_asset_id);
-      if (!assetRes.ok) return false;
+    let matchingExisting: FlyerVersionRow | undefined;
+    for (const v of existingVersions) {
+      if (!v.export_asset_id) continue;
+      const assetRes = await serviceRepo.getAsset(v.export_asset_id);
+      if (!assetRes.ok) continue;
       const existingFileType = assetRes.value.mime_type === "image/jpeg" ? "jpg" : "png";
       const expectedWidth = FORMAT_SIZES[v.format].width * scale;
-      if (assetRes.value.width !== expectedWidth) return false;
-      return (
+      if (assetRes.value.width !== expectedWidth) continue;
+      if (
         stableContentSignature(
           v.content_snapshot,
           existingFileType,
           scale,
           v.source_asset_hash ?? null,
         ) === requestedSignature
-      );
-    });
+      ) {
+        matchingExisting = v;
+        break;
+      }
+    }
 
     if (matchingExisting && matchingExisting.export_asset_id) {
-      const signed = createSignedDownloadUrl(userId, matchingExisting.export_asset_id, {
-        dbState: state,
-      });
+      const signed = state
+        ? createSignedDownloadUrl(userId, matchingExisting.export_asset_id, { dbState: state })
+        : await createSupabaseSignedDownloadUrl(userId, matchingExisting.export_asset_id);
       if (!signed.ok) return signed;
 
       const { getBalance } = await import("@/server/credits");
@@ -970,7 +1001,7 @@ export async function exportFlyer(
 
     const versionRes = previewVersion
       ? ok(previewVersion)
-      : serviceRepo.insertFlyerVersion({
+      : await serviceRepo.insertFlyerVersion({
           id: versionId,
           flyer_id: flyer.id,
           user_id: userId,
@@ -994,11 +1025,11 @@ export async function exportFlyer(
     }
 
     // 4. Render final resolution through the output validator
-    const logoUrl = resolveAssetDataUrl(userId, content.logoAssetId, state, storageState);
-    const productImageUrls = content.productImageAssetIds
-      .map((id) => resolveAssetDataUrl(userId, id, state, storageState))
+    const logoUrl = await resolveAssetDataUrl(userId, content.logoAssetId, state, storageState);
+    const productImageUrls = (await Promise.all(content.productImageAssetIds
+      .map((id) => resolveAssetDataUrl(userId, id, state, storageState))))
       .filter((u): u is string => Boolean(u));
-    const brandColors = resolveUserBrandColors(userId, state);
+    const brandColors = await resolveUserBrandColors(userId, state);
 
     const jobId = `export-${versionId}`;
     const renderRes = await renderClient.render({
@@ -1021,7 +1052,7 @@ export async function exportFlyer(
     });
 
     if (!renderRes.ok) {
-      logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: content.format, purpose: "export", result: "failed", errorCode: renderRes.error.code }, state);
+      await logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: content.format, purpose: "export", result: "failed", errorCode: renderRes.error.code }, state);
       void track("export_failed", { format: content.format, reason: renderRes.error.code }, { userId, correlationId, state });
       // Automatic refund in the exact same failure path (Invariant 3 & 8)
       await refundCredit(userId, creditReference, {
@@ -1030,7 +1061,7 @@ export async function exportFlyer(
       });
       return renderRes;
     }
-    logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: content.format, purpose: "export", durationMs: renderRes.value.metrics.durationMs, result: "succeeded" }, state);
+    await logRenderJob({ jobId, correlationId, userId, templateId: flyer.template_id, templateVersion: flyer.template_version, format: content.format, purpose: "export", durationMs: renderRes.value.metrics.durationMs, result: "succeeded" }, state);
 
     // 5. Store the export and return short-lived signed download URL
     const dimensions = FORMAT_SIZES[content.format];
@@ -1057,7 +1088,7 @@ export async function exportFlyer(
       return assetRes;
     }
 
-    const attachedVersionRes = serviceRepo.attachFlyerVersionExportAsset(
+    const attachedVersionRes = await serviceRepo.attachFlyerVersionExportAsset(
       versionId,
       assetRes.value.id,
     );
@@ -1069,15 +1100,15 @@ export async function exportFlyer(
       return attachedVersionRes;
     }
 
-    const updatedFlyerRes = userRepo.updateFlyer(flyer.id, {
+    const updatedFlyerRes = await userRepo.updateFlyer(flyer.id, {
       status: "exported",
       preview_asset_id: renderedSource?.assetId ?? flyer.preview_asset_id ?? assetRes.value.id,
     });
     const finalFlyer = updatedFlyerRes.ok ? updatedFlyerRes.value : flyer;
 
-    const signedRes = createSignedDownloadUrl(userId, assetRes.value.id, {
-      dbState: state,
-    });
+    const signedRes = state
+      ? createSignedDownloadUrl(userId, assetRes.value.id, { dbState: state })
+      : await createSupabaseSignedDownloadUrl(userId, assetRes.value.id);
     if (!signedRes.ok) {
       return signedRes;
     }
@@ -1103,10 +1134,10 @@ export async function listUserFlyers(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const flyersRes = repo.listFlyers(userId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const flyersRes = await repo.listFlyers(userId);
   if (!flyersRes.ok) return flyersRes;
 
   const items: FlyerListItem[] = [];
@@ -1114,18 +1145,22 @@ export async function listUserFlyers(
     let previewUrl: string | null = null;
     let downloadUrl: string | null = null;
     if (flyer.preview_asset_id) {
-      const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, { dbState: state });
+      const signed = state
+        ? createSignedDownloadUrl(userId, flyer.preview_asset_id, { dbState: state })
+        : await createSupabaseSignedDownloadUrl(userId, flyer.preview_asset_id);
       if (signed.ok) previewUrl = signed.value.url;
     }
-    const versionsRes = repo.listFlyerVersions(flyer.id);
+    const versionsRes = await repo.listFlyerVersions(flyer.id);
     if (versionsRes.ok) {
       const latestExport = [...versionsRes.value].reverse().find((version) => version.export_asset_id);
       if (latestExport?.export_asset_id) {
-        const signed = createSignedDownloadUrl(userId, latestExport.export_asset_id, { dbState: state });
+        const signed = state
+          ? createSignedDownloadUrl(userId, latestExport.export_asset_id, { dbState: state })
+          : await createSupabaseSignedDownloadUrl(userId, latestExport.export_asset_id);
         if (signed.ok) downloadUrl = signed.value.url;
       }
     }
-    const favoriteRes = repo.isFlyerFavorite(flyer.id);
+    const favoriteRes = await repo.isFlyerFavorite(flyer.id);
     items.push({ ...flyer, previewUrl, downloadUrl, isFavorite: favoriteRes.ok && favoriteRes.value });
   }
   return ok(items);
@@ -1142,54 +1177,58 @@ export async function listUserFlyerLibrary(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const flyersRes = repo.listFlyers(userId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const flyersRes = await repo.listFlyers(userId);
   if (!flyersRes.ok) return flyersRes;
 
-  // Group exported versions in a single pass to avoid per-flyer lookups.
+  // Group exported versions in a single pass while keeping version history durable.
   const exportsByFlyerId = new Map<string, { count: number; latestVersion: number; latestAssetId: string }>();
-  for (const version of state.flyerVersions.values()) {
-    if (version.user_id !== userId || !version.export_asset_id) continue;
-    const current = exportsByFlyerId.get(version.flyer_id);
-    if (!current) {
-      exportsByFlyerId.set(version.flyer_id, {
-        count: 1,
-        latestVersion: version.version_number,
-        latestAssetId: version.export_asset_id,
-      });
-    } else {
-      current.count += 1;
-      if (version.version_number >= current.latestVersion) {
-        current.latestVersion = version.version_number;
-        current.latestAssetId = version.export_asset_id;
+  for (const flyer of flyersRes.value) {
+    const versionsRes = await repo.listFlyerVersions(flyer.id);
+    if (!versionsRes.ok) return versionsRes;
+    for (const version of versionsRes.value) {
+      if (!version.export_asset_id) continue;
+      const current = exportsByFlyerId.get(version.flyer_id);
+      if (!current) {
+        exportsByFlyerId.set(version.flyer_id, {
+          count: 1,
+          latestVersion: version.version_number,
+          latestAssetId: version.export_asset_id,
+        });
+      } else {
+        current.count += 1;
+        if (version.version_number >= current.latestVersion) {
+          current.latestVersion = version.version_number;
+          current.latestAssetId = version.export_asset_id;
+        }
       }
     }
   }
 
-  const items: FlyerLibraryItem[] = flyersRes.value.map((flyer) => {
+  const items: FlyerLibraryItem[] = [];
+  for (const flyer of flyersRes.value) {
     let previewUrl: string | null = null;
     if (flyer.preview_asset_id) {
-      const signed = createSignedDownloadUrl(userId, flyer.preview_asset_id, {
-        dbState: state,
-        expiresInSeconds: 1800,
-      });
+      const signed = state
+        ? createSignedDownloadUrl(userId, flyer.preview_asset_id, { dbState: state, expiresInSeconds: 1800 })
+        : await createSupabaseSignedDownloadUrl(userId, flyer.preview_asset_id, 1800);
       if (signed.ok) previewUrl = signed.value.url;
     }
 
     const exportSummary = exportsByFlyerId.get(flyer.id);
     let latestExportExt: FlyerLibraryItem["latestExportExt"] = null;
     if (exportSummary) {
-      const assetRes = repo.getAsset(exportSummary.latestAssetId);
+      const assetRes = await repo.getAsset(exportSummary.latestAssetId);
       if (assetRes.ok && !assetRes.value.deleted_at) {
         latestExportExt = extensionFromMimeType(assetRes.value.mime_type);
       }
     }
 
-    const favoriteRes = repo.isFlyerFavorite(flyer.id);
+    const favoriteRes = await repo.isFlyerFavorite(flyer.id);
 
-    return {
+    items.push({
       id: flyer.id,
       title: flyer.title,
       headline: flyer.content.headline ?? "",
@@ -1204,8 +1243,8 @@ export async function listUserFlyerLibrary(
       exportCount: exportSummary?.count ?? 0,
       latestExportExt,
       isFavorite: favoriteRes.ok && favoriteRes.value,
-    };
-  });
+    });
+  }
 
   return ok(items);
 }
@@ -1221,13 +1260,13 @@ export async function getFlyerDownloadLink(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const flyerRes = repo.getFlyer(flyerId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const flyerRes = await repo.getFlyer(flyerId);
   if (!flyerRes.ok) return flyerRes;
 
-  const versionsRes = repo.listFlyerVersions(flyerId);
+  const versionsRes = await repo.listFlyerVersions(flyerId);
   if (!versionsRes.ok) return versionsRes;
 
   const latestExport = [...versionsRes.value]
@@ -1242,15 +1281,14 @@ export async function getFlyerDownloadLink(
     );
   }
 
-  const assetRes = repo.getAsset(latestExport.export_asset_id);
+  const assetRes = await repo.getAsset(latestExport.export_asset_id);
   if (!assetRes.ok || assetRes.value.deleted_at) {
     return err(createAppError("NOT_FOUND", "The exported file is no longer available."));
   }
 
-  const signed = createSignedDownloadUrl(userId, latestExport.export_asset_id, {
-    dbState: state,
-    expiresInSeconds: 300,
-  });
+  const signed = state
+    ? createSignedDownloadUrl(userId, latestExport.export_asset_id, { dbState: state, expiresInSeconds: 300 })
+    : await createSupabaseSignedDownloadUrl(userId, latestExport.export_asset_id, 300);
   if (!signed.ok) return signed;
 
   const ext = extensionFromMimeType(assetRes.value.mime_type);
@@ -1272,10 +1310,10 @@ export async function duplicateFlyer(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const state = options.state;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const sourceRes = repo.getFlyer(flyerId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const sourceRes = await repo.getFlyer(flyerId);
   if (!sourceRes.ok) return sourceRes;
   const source = sourceRes.value;
 
@@ -1300,32 +1338,36 @@ export async function deleteFlyer(
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const storageState = options.storageState ?? getDefaultStorageServiceState();
+  const state = options.state;
+  const storageState = options.storageState;
   const userId = authRes.value.user.id;
-  const repo = new CoreRepository({ role: "authenticated", userId }, state);
-  const sourceRes = repo.getFlyer(flyerId);
+  const repo = getRuntimeRepository({ role: "authenticated", userId }, state);
+  const sourceRes = await repo.getFlyer(flyerId);
   if (!sourceRes.ok) return sourceRes;
 
-  const versionsRes = repo.listFlyerVersions(flyerId);
+  const versionsRes = await repo.listFlyerVersions(flyerId);
   if (!versionsRes.ok) return versionsRes;
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
   const assetIds = new Set<string>();
   if (sourceRes.value.preview_asset_id) assetIds.add(sourceRes.value.preview_asset_id);
   for (const version of versionsRes.value) {
     if (version.preview_asset_id) assetIds.add(version.preview_asset_id);
     if (version.export_asset_id) assetIds.add(version.export_asset_id);
-    state.flyerVersions.delete(version.id);
+    if (state) state.flyerVersions.delete(version.id);
   }
-  state.favoriteFlyers.delete(`${userId}:${flyerId}`);
+  if (state) state.favoriteFlyers.delete(`${userId}:${flyerId}`);
+  const deletedRes = await repo.deleteFlyer(flyerId);
+  if (!deletedRes.ok) return deletedRes;
   for (const assetId of assetIds) {
-    const assetRes = serviceRepo.getAsset(assetId);
+    const assetRes = await serviceRepo.getAsset(assetId);
     if (assetRes.ok) {
-      storageState.storedObjects.delete(assetRes.value.bucket_path);
-      serviceRepo.deleteAsset(assetId);
+      if (storageState) {
+        storageState.storedObjects.delete(assetRes.value.bucket_path);
+      } else {
+        await getSupabaseAdminClient().storage.from(assetRes.value.bucket).remove([assetRes.value.bucket_path]);
+      }
+      await serviceRepo.deleteAsset(assetId);
     }
   }
-  const deletedRes = repo.deleteFlyer(flyerId);
-  if (!deletedRes.ok) return deletedRes;
   return ok(true);
 }
