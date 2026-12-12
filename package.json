@@ -16,7 +16,8 @@
     "check:design": "node scripts/check-design.mjs",
     "check:performance": "node scripts/check-performance.mjs",
     "check:security": "node scripts/check-security.mjs",
-    "assets:thumbs": "node scripts/generate-flyer-thumbnails.mjs"
+    "assets:thumbs": "node scripts/generate-flyer-thumbnails.mjs",
+    "templates:sync": "tsx scripts/sync-templates.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

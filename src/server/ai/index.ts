@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import { requireUser, type SessionUser } from "@/server/auth";
-import { CoreRepository, getDefaultCoreDataStoreState, type CoreDataStoreState } from "@/server/db/client";
+import { type CoreDataStoreState } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import { err, ok, type Result } from "@/types/result";
 import type { AiRequestKind, AiRequestStatus } from "@/types/database";
 import {
@@ -85,12 +86,16 @@ function statusFor(error: AppError): Exclude<AiRequestStatus, "succeeded" | "cac
   return "failed";
 }
 
-function recordRequest(
-  state: CoreDataStoreState,
+/**
+ * Persists an AI request audit/cost record through the active runtime repository
+ * (Supabase `ai_requests` in production, in-memory state in tests).
+ */
+async function recordRequest(
+  state: CoreDataStoreState | undefined,
   input: { userId: string; flyerId?: string; kind: AiRequestKind; provider: string; model: string | null; usage: Record<string, unknown>; costUsd: number | null; pricingCheckedAt: string | null; latencyMs: number; status: AiRequestStatus; errorCode?: string },
-): void {
-  const repo = new CoreRepository({ role: "service_role" }, state);
-  repo.insertAiRequest({
+): Promise<void> {
+  const repo = getRuntimeRepository({ role: "service_role" }, state);
+  const res = await repo.insertAiRequest({
     user_id: input.userId,
     flyer_id: input.flyerId ?? null,
     kind: input.kind,
@@ -103,6 +108,9 @@ function recordRequest(
     status: input.status,
     error_code: input.errorCode ?? null,
   });
+  if (!res.ok) {
+    console.error("[ai-request-log-failed]", res.error.code);
+  }
 }
 
 export async function suggestCopy(rawInput: unknown, options: AiServiceOptions = {}): Promise<Result<CopySuggestionsResult, AppError>> {
@@ -111,12 +119,11 @@ export async function suggestCopy(rawInput: unknown, options: AiServiceOptions =
   const parsed = CopyRequestSchema.safeParse(rawInput);
   if (!parsed.success) return err(createAppError("AI_INPUT_INVALID", parsed.error.issues[0]?.message ?? "Check the copy request."));
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const provider = options.provider ?? getDefaultLLMProvider();
   const limitInput = { userId: authRes.value.user.id, ip: options.ip, kind: "copy_suggestions" as const, flyerId: parsed.data.flyerId, nowMs: options.nowMs };
   const limitRes = enforceLimits(limitInput);
   if (!limitRes.ok) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
     return limitRes;
   }
   const prompt = buildCopyPrompt(parsed.data);
@@ -137,20 +144,20 @@ export async function suggestCopy(rawInput: unknown, options: AiServiceOptions =
       const latencyMs = Date.now() - started;
       if (!providerRes.ok) {
         lastError = providerRes.error;
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(providerRes.error), errorCode: providerRes.error.code });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(providerRes.error), errorCode: providerRes.error.code });
         return providerRes;
       }
       const filtered = filterSuggestions(parsed.data, providerRes.value.suggestions);
       if (filtered.ok) {
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "succeeded" });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "succeeded" });
         succeeded = true;
         return ok({ suggestions: filtered.value, promptVersion: "copy.v1" });
       }
       lastError = filtered.error;
-      recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: filtered.error.code });
+      await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: filtered.error.code });
     } catch (error) {
       lastError = isTimeout(error) ? createAppError("AI_TIMEOUT") : createAppError("AI_PROVIDER_ERROR");
-      recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
+      await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "copy_suggestions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
       if (isTimeout(error)) break;
     } finally {
       timeout.cancel();
@@ -174,19 +181,18 @@ export async function removeBackground(
   const originalHash = createHash("sha256").update(bytes).digest("hex");
   if (originalHash.toLowerCase() !== parsed.data.imageHash.toLowerCase()) return err(createAppError("AI_INPUT_INVALID", "The image changed before processing. Upload it again."));
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const provider = options.backgroundRemovalProvider ?? getDefaultBackgroundRemovalProvider();
   const limitInput = { userId: authRes.value.user.id, ip: options.ip, kind: "background_removal" as const, flyerId: parsed.data.flyerId, nowMs: options.nowMs };
   const limitRes = enforceLimits(limitInput);
   if (!limitRes.ok) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
     return limitRes;
   }
   const cacheKey = `${authRes.value.user.id}:${originalHash}`;
   const cached = backgroundCache.get(cacheKey);
   if (cached) {
     releaseLimits(limitInput);
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: 0, pricingCheckedAt: null, latencyMs: 0, status: "cache_hit" });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: 0, pricingCheckedAt: null, latencyMs: 0, status: "cache_hit" });
     return ok({ ...cached, bytes: Buffer.from(cached.bytes), cacheHit: true });
   }
 
@@ -197,21 +203,21 @@ export async function removeBackground(
     const providerRes = await runWithTimeout(() => provider.removeBackground({ bytes, mimeType: parsed.data.mimeType, signal: timeout.signal }), timeout.signal, BACKGROUND_REMOVAL_TIMEOUT_MS);
     const latencyMs = Date.now() - started;
     if (!providerRes.ok) {
-      recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(providerRes.error), errorCode: providerRes.error.code });
+      await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(providerRes.error), errorCode: providerRes.error.code });
       return providerRes;
     }
     if (providerRes.value.artifactScore !== undefined && providerRes.value.artifactScore > 0.35) {
-      recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: "ARTIFACTS_DETECTED" });
+      await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: "ARTIFACTS_DETECTED" });
       return err(createAppError("AI_INVALID_OUTPUT", "The result had visible artifacts. Keep the original image."));
     }
     const result: BackgroundRemovalResult = { bytes: Buffer.from(providerRes.value.bytes), originalHash, outputHash: createHash("sha256").update(providerRes.value.bytes).digest("hex"), cacheHit: false, warning: null };
     backgroundCache.set(cacheKey, result);
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "succeeded" });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: providerRes.value.provider, model: providerRes.value.model, usage: providerRes.value.usage, costUsd: providerRes.value.costUsd, pricingCheckedAt: providerRes.value.pricingCheckedAt, latencyMs, status: "succeeded" });
     succeeded = true;
     return ok({ ...result, bytes: Buffer.from(result.bytes) });
   } catch (error) {
     const appError = createAppError(isTimeout(error) ? "AI_TIMEOUT" : "AI_PROVIDER_ERROR", isTimeout(error) ? undefined : "Background removal failed. Keep the original image.");
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(appError), errorCode: appError.code });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "background_removal", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(appError), errorCode: appError.code });
     return err(appError);
   } finally {
     timeout.cancel();

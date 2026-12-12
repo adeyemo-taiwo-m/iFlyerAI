@@ -87,17 +87,22 @@ export async function signInWithPasswordAction(rawInput: {
     );
   }
 
-  const ip = await getRequestClientIp();
-  const res = await signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    ip,
-  });
-  if (!res.ok) return res;
+  try {
+    const ip = await getRequestClientIp();
+    const res = await signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      ip,
+    });
+    if (!res.ok) return res;
 
-  return ok({
-    redirectTo: sanitizeRedirectTarget(parsed.data.redirectTo),
-  });
+    return ok({
+      redirectTo: sanitizeRedirectTarget(parsed.data.redirectTo),
+    });
+  } catch (error) {
+    console.error("[auth] signInWithPasswordAction failed", error);
+    return err(createAppError("INTERNAL"));
+  }
 }
 
 /**
@@ -128,22 +133,27 @@ export async function signUpWithPasswordAction(rawInput: {
     );
   }
 
-  const ip = await getRequestClientIp();
-  const safeRedirect = sanitizeRedirectTarget(parsed.data.redirectTo);
-  const res = await signUpWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    ip,
-    redirectTo: safeRedirect,
-  });
-  if (!res.ok) return res;
+  try {
+    const ip = await getRequestClientIp();
+    const safeRedirect = sanitizeRedirectTarget(parsed.data.redirectTo);
+    const res = await signUpWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      ip,
+      redirectTo: safeRedirect,
+    });
+    if (!res.ok) return res;
 
-  return ok({
-    signedIn: res.value.signedIn,
-    requiresEmailConfirmation: res.value.requiresEmailConfirmation,
-    redirectTo: safeRedirect,
-    message: res.value.message,
-  });
+    return ok({
+      signedIn: res.value.signedIn,
+      requiresEmailConfirmation: res.value.requiresEmailConfirmation,
+      redirectTo: safeRedirect,
+      message: res.value.message,
+    });
+  } catch (error) {
+    console.error("[auth] signUpWithPasswordAction failed", error);
+    return err(createAppError("INTERNAL"));
+  }
 }
 
 /**

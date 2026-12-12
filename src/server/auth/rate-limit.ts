@@ -20,6 +20,7 @@ const DEFAULT_AUTH_RATE_LIMIT: AuthRateLimitConfig = {
 
 const identifierBuckets = new Map<string, RateBucket>();
 const ipBuckets = new Map<string, RateBucket>();
+const endpointBuckets = new Map<string, RateBucket>();
 
 function consumeToken(
   buckets: Map<string, RateBucket>,
@@ -40,6 +41,20 @@ function consumeToken(
 
   existing.count += 1;
   return true;
+}
+
+/**
+ * Enforces rate limits on upload and analytics endpoints per scope/subject.
+ */
+export function enforceEndpointRateLimit(
+  input: { scope: string; key: string; maxAllowed: number; windowMs: number; nowMs?: number },
+): Result<true, AppError> {
+  const nowMs = input.nowMs ?? Date.now();
+  const bucketKey = `${input.scope}:${input.key.trim() || "anonymous"}`;
+  if (!consumeToken(endpointBuckets, bucketKey, input.maxAllowed, input.windowMs, nowMs)) {
+    return err(createAppError("RATE_LIMITED"));
+  }
+  return ok(true);
 }
 
 /**
@@ -77,4 +92,5 @@ export function enforceAuthRateLimit(
 export function resetAuthRateLimits(): void {
   identifierBuckets.clear();
   ipBuckets.clear();
+  endpointBuckets.clear();
 }

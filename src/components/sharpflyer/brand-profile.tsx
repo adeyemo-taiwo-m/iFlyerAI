@@ -204,8 +204,8 @@ export function BrandProfile({
             </div>
 
             <div className="flex flex-col gap-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex flex-col gap-4 sm:flex-row">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Label htmlFor="brand-name">Business Name</Label>
                   <Input
                     id="brand-name"

@@ -246,4 +246,38 @@ describe("Step 3.3: Authentication, route protection, rate limiting, and starter
     const balance = await getBalance("44444444-4444-4444-8444-444444444444", { state });
     expect(balance).toEqual({ ok: true, value: STARTER_FREE_CREDITS });
   });
+
+  it("returns a typed error instead of throwing when signup auth is not configured", async () => {
+    const requiredEnv = [
+      "NEXT_PUBLIC_APP_URL",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "SUPABASE_SERVICE_ROLE_KEY",
+    ] as const;
+    const previousValues = new Map(requiredEnv.map((key) => [key, process.env[key]]));
+
+    try {
+      for (const key of requiredEnv) delete process.env[key];
+
+      const result = await signUpWithPassword({
+        email: "not-configured@solar.ng",
+        password: "password123",
+        ip: "102.89.4.4",
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: "INTERNAL",
+          message: "Authentication is not configured. Check your Supabase environment variables and try again.",
+        },
+      });
+    } finally {
+      for (const key of requiredEnv) {
+        const previous = previousValues.get(key);
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      }
+    }
+  });
 });

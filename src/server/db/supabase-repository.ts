@@ -70,6 +70,14 @@ export class SupabaseRepository {
     return resultFrom(data as ProfileRow | null, error, "We could not find your profile.");
   }
 
+  /** Counts registered user profiles (service-role only, used by the admin dashboard). */
+  async countProfiles(): Promise<Result<number, AppError>> {
+    const allowed = serviceOnly(this.actor);
+    if (!allowed.ok) return allowed;
+    const { count, error } = await this.client.from("profiles").select("id", { count: "exact", head: true });
+    return error ? err(databaseError(error)) : ok(count ?? 0);
+  }
+
   async insertProfile(input: Pick<ProfileRow, "id"> & Partial<Omit<ProfileRow, "id" | "created_at" | "updated_at">>): Promise<Result<ProfileRow, AppError>> {
     const allowed = ownerAllowed(this.actor, input.id);
     if (!allowed.ok) return allowed;
@@ -276,6 +284,14 @@ export class SupabaseRepository {
     return error ? err(databaseError(error)) : ok(rows<AiRequestRow>(data));
   }
 
+  /** Lists recent AI requests newest-first (service-role only, capped at 2000 rows). */
+  async listAllAiRequests(): Promise<Result<AiRequestRow[], AppError>> {
+    const allowed = serviceOnly(this.actor);
+    if (!allowed.ok) return allowed;
+    const { data, error } = await this.client.from("ai_requests").select("*").order("created_at", { ascending: false }).limit(2000);
+    return error ? err(databaseError(error)) : ok(rows<AiRequestRow>(data));
+  }
+
   async insertAnalyticsEvent(input: Omit<AnalyticsEventRow, "id" | "created_at"> & { id?: string }): Promise<Result<AnalyticsEventRow, AppError>> {
     const allowed = serviceOnly(this.actor);
     if (!allowed.ok) return allowed;
@@ -287,6 +303,14 @@ export class SupabaseRepository {
     const allowed = ownerAllowed(this.actor, userId);
     if (!allowed.ok) return allowed;
     const { data, error } = await this.ownerQuery(this.client.from("analytics_events").select("*").order("created_at", { ascending: false }), userId);
+    return error ? err(databaseError(error)) : ok(rows<AnalyticsEventRow>(data));
+  }
+
+  /** Lists recent analytics events newest-first (service-role only, capped at 5000 rows). */
+  async listAllAnalyticsEvents(): Promise<Result<AnalyticsEventRow[], AppError>> {
+    const allowed = serviceOnly(this.actor);
+    if (!allowed.ok) return allowed;
+    const { data, error } = await this.client.from("analytics_events").select("*").order("created_at", { ascending: false }).limit(5000);
     return error ? err(databaseError(error)) : ok(rows<AnalyticsEventRow>(data));
   }
 
@@ -376,6 +400,15 @@ export class SupabaseRepository {
     return ok((data as SubscriptionRow | null) ?? null);
   }
 
+  /** Looks up a subscription by Paystack subscription code for webhook lifecycle updates. */
+  async getSubscriptionByProviderReference(providerReference: string): Promise<Result<SubscriptionRow | null, AppError>> {
+    const allowed = serviceOnly(this.actor);
+    if (!allowed.ok) return allowed;
+    const { data, error } = await this.client.from("subscriptions").select("*").eq("provider_reference", providerReference).maybeSingle();
+    if (error && error.code !== "PGRST116") return err(databaseError(error));
+    return ok((data as SubscriptionRow | null) ?? null);
+  }
+
   async updateSubscription(subscriptionId: string, patch: Partial<Omit<SubscriptionRow, "id" | "user_id" | "created_at" | "updated_at">>): Promise<Result<SubscriptionRow, AppError>> {
     const allowed = serviceOnly(this.actor);
     if (!allowed.ok) return allowed;
@@ -406,5 +439,64 @@ export class SupabaseRepository {
     if (!allowed.ok) return allowed;
     const { data, error } = await this.client.from("webhook_events").update(patch).eq("id", webhookEventId).select("*").single();
     return resultFrom(data as WebhookEventRow | null, error);
+  }
+
+  /** Lists recent webhook events newest-first (service-role only, capped at 1000 rows). */
+  async listAllWebhookEvents(): Promise<Result<WebhookEventRow[], AppError>> {
+    const allowed = serviceOnly(this.actor);
+    if (!allowed.ok) return allowed;
+    const { data, error } = await this.client.from("webhook_events").select("*").order("received_at", { ascending: false }).limit(1000);
+    return error ? err(databaseError(error)) : ok(rows<WebhookEventRow>(data));
+  }
+
+  /**
+   * Deletes mutable user workspace rows (favorites, versions, flyers, brand profile, upload sessions,
+   * assets, AI requests), cancels active subscriptions, and anonymizes the profile while preserving
+   * append-only financial history (`credit_ledger`, `payments`).
+   */
+  async deleteUserWorkspaceData(userId: string): Promise<Result<{ deletedAssets: AssetRow[] }, AppError>> {
+    const allowed = ownerAllowed(this.actor, userId);
+    if (!allowed.ok) return allowed;
+
+    const assetsRes = await this.listAssets(userId);
+    if (!assetsRes.ok) return assetsRes;
+
+    // Delete dependent child rows before assets/profiles to respect foreign-key order.
+    const delFav = await this.client.from("favorite_flyers").delete().eq("user_id", userId);
+    if (delFav.error) return err(databaseError(delFav.error));
+    const delVersions = await this.client.from("flyer_versions").delete().eq("user_id", userId);
+    if (delVersions.error) return err(databaseError(delVersions.error));
+    const delFlyers = await this.client.from("flyers").delete().eq("user_id", userId);
+    if (delFlyers.error) return err(databaseError(delFlyers.error));
+    const delBrand = await this.client.from("brand_profiles").delete().eq("user_id", userId);
+    if (delBrand.error) return err(databaseError(delBrand.error));
+    const delUploadSessions = await this.client.from("storage_upload_sessions").delete().eq("user_id", userId);
+    if (delUploadSessions.error) return err(databaseError(delUploadSessions.error));
+    const delAssets = await this.client.from("assets").delete().eq("user_id", userId);
+    if (delAssets.error) return err(databaseError(delAssets.error));
+    const cancelSubs = await this.client
+      .from("subscriptions")
+      .update({ status: "cancelled", cancel_at_period_end: true })
+      .eq("user_id", userId)
+      .neq("status", "cancelled");
+    if (cancelSubs.error) return err(databaseError(cancelSubs.error));
+
+    const delAi = await this.client.from("ai_requests").delete().eq("user_id", userId);
+    if (delAi.error) return err(databaseError(delAi.error));
+
+    // Tombstone profile attributes while keeping starter_credits_granted=true to prevent repeat starter grants.
+    const anonProfile = await this.client
+      .from("profiles")
+      .update({
+        business_name_default: null,
+        business_type: null,
+        onboarding_state: "not_started",
+        is_admin: false,
+        starter_credits_granted: true,
+      })
+      .eq("id", userId);
+    if (anonProfile.error) return err(databaseError(anonProfile.error));
+
+    return ok({ deletedAssets: assetsRes.value });
   }
 }

@@ -296,3 +296,54 @@ export async function grantCredits(
     return ok(computeLedgerBalance(state, userId));
   });
 }
+
+/**
+ * Zeros out remaining credits during account deletion via an append-only `'adjustment'` ledger entry
+ * so financial history in `credit_ledger` is never mutated or deleted (Invariant 3).
+ */
+export async function zeroCreditsForAccountDeletion(
+  userId: string,
+  options: CreditServiceOptions = {},
+): Promise<Result<number, AppError>> {
+  ensureNonBrowser();
+  const actor: DbActor = options.actor ?? { role: "service_role" };
+  if (actor.role !== "service_role") {
+    return err(createAppError("FORBIDDEN", "Credit adjustments can only be executed by the server."));
+  }
+  if (!userId.trim()) {
+    return err(createAppError("VALIDATION_FAILED", "User ID is required."));
+  }
+
+  const referenceId = `account-deleted:${userId}:${Date.now()}`;
+
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    const balRes = await getBalance(userId, { actor: { role: "service_role" } });
+    if (!balRes.ok) return balRes;
+    if (balRes.value <= 0) return ok(balRes.value);
+    const { error } = await getSupabaseAdminClient().from("credit_ledger").insert({
+      user_id: userId,
+      delta: -balRes.value,
+      reason: "adjustment",
+      reference_id: referenceId,
+    });
+    if (error) return err(createAppError("INTERNAL"));
+    return ok(0);
+  }
+
+  const state = options.state ?? getDefaultCoreDataStoreState();
+  return withUserAdvisoryLock(state, userId, () => {
+    const currentBalance = computeLedgerBalance(state, userId);
+    if (currentBalance <= 0) {
+      return ok(currentBalance);
+    }
+    state.creditLedger.push({
+      id: randomUUID(),
+      user_id: userId,
+      delta: -currentBalance,
+      reason: "adjustment",
+      reference_id: referenceId,
+      created_at: new Date().toISOString(),
+    });
+    return ok(0);
+  });
+}

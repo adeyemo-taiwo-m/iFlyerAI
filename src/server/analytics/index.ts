@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import {
-  CoreRepository,
   getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import { ANALYTICS_EVENT_NAMES, type AnalyticsEventName, type AnalyticsEventRow } from "@/types/database";
 import { err, type Result } from "@/types/result";
 
@@ -39,7 +39,7 @@ export async function track(
 ): Promise<Result<AnalyticsEventRow, AppError>> {
   if (!ANALYTICS_EVENT_NAMES.includes(event)) return err(createAppError("VALIDATION_FAILED", "Unknown analytics event."));
   if (typeof window !== "undefined") throw new Error("Server analytics cannot be called in browser code.");
-  const repo = new CoreRepository({ role: "service_role" }, options.state ?? getDefaultCoreDataStoreState());
+  const repo = getRuntimeRepository({ role: "service_role" }, options.state);
   return repo.insertAnalyticsEvent({
     user_id: options.userId ?? null,
     event,
@@ -55,8 +55,8 @@ export type AnalyticsSummary = {
   activeCreators: number;
 };
 
-export function getAnalyticsSummary(state: CoreDataStoreState = getDefaultCoreDataStoreState()): AnalyticsSummary {
-  const rows = Array.from(state.analyticsEvents.values());
+/** Aggregates funnel counts and unique active creators from persisted analytics event rows. */
+export function summarizeAnalyticsEvents(rows: AnalyticsEventRow[]): AnalyticsSummary {
   const eventCounts: Partial<Record<AnalyticsEventName, number>> = {};
   const creators = new Set<string>();
   for (const row of rows) {
@@ -73,5 +73,10 @@ export function getAnalyticsSummary(state: CoreDataStoreState = getDefaultCoreDa
     },
     activeCreators: creators.size,
   };
+}
+
+/** Convenience wrapper for tests reading analytics rows directly from `CoreDataStoreState`. */
+export function getAnalyticsSummary(state: CoreDataStoreState = getDefaultCoreDataStoreState()): AnalyticsSummary {
+  return summarizeAnalyticsEvents(Array.from(state.analyticsEvents.values()));
 }
 

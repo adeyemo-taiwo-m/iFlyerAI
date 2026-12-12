@@ -124,6 +124,14 @@ export class CoreRepository {
     return ok({ ...row });
   }
 
+  /** Counts registered user profiles (server-only, used by the admin dashboard). */
+  countProfiles(): Result<number, AppError> {
+    if (this.actor.role !== "service_role") {
+      return err(createAppError("FORBIDDEN", "Only the server can count profiles."));
+    }
+    return ok(this.state.profiles.size);
+  }
+
   insertProfile(
     input: Pick<ProfileRow, "id"> &
       Partial<Omit<ProfileRow, "id" | "created_at" | "updated_at">>,
@@ -510,6 +518,18 @@ export class CoreRepository {
     );
   }
 
+  /** Lists all AI requests newest-first (server-only, used for admin cost/alert summaries). */
+  listAllAiRequests(): Result<AiRequestRow[], AppError> {
+    if (this.actor.role !== "service_role") {
+      return err(createAppError("FORBIDDEN", "Only the server can read all AI requests."));
+    }
+    return ok(
+      Array.from(this.state.aiRequests.values())
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((row) => ({ ...row })),
+    );
+  }
+
   // --- analytics, audit, and render observability ---
   insertAnalyticsEvent(
     input: Omit<AnalyticsEventRow, "id" | "created_at"> & { id?: string },
@@ -528,6 +548,18 @@ export class CoreRepository {
     return ok(
       Array.from(this.state.analyticsEvents.values())
         .filter((row) => row.user_id === userId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((row) => ({ ...row })),
+    );
+  }
+
+  /** Lists all analytics events newest-first (server-only, used for admin KPI summaries). */
+  listAllAnalyticsEvents(): Result<AnalyticsEventRow[], AppError> {
+    if (this.actor.role !== "service_role") {
+      return err(createAppError("FORBIDDEN", "Only the server can read all analytics events."));
+    }
+    return ok(
+      Array.from(this.state.analyticsEvents.values())
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((row) => ({ ...row })),
     );
@@ -677,6 +709,17 @@ export class CoreRepository {
     return ok(row ? { ...row } : null);
   }
 
+  /** Looks up a subscription by Paystack subscription code for webhook lifecycle updates. */
+  getSubscriptionByProviderReference(providerReference: string): Result<SubscriptionRow | null, AppError> {
+    if (this.actor.role !== "service_role") {
+      return err(createAppError("FORBIDDEN", "Only the server can look up subscriptions by provider reference."));
+    }
+    const row = Array.from(this.state.subscriptions.values()).find(
+      (candidate) => candidate.provider_reference === providerReference,
+    );
+    return ok(row ? { ...row } : null);
+  }
+
   updateSubscription(
     subscriptionId: string,
     patch: Partial<Omit<SubscriptionRow, "id" | "user_id" | "created_at" | "updated_at">>,
@@ -735,6 +778,72 @@ export class CoreRepository {
     this.state.webhookEvents.set(webhookEventId, updated);
     return ok({ ...updated });
   }
+
+  /** Lists recent payment webhook events (server-only, used by observability alerts). */
+  listAllWebhookEvents(): Result<WebhookEventRow[], AppError> {
+    if (this.actor.role !== "service_role") {
+      return err(createAppError("FORBIDDEN", "Only the server can read webhook events."));
+    }
+    return ok(
+      Array.from(this.state.webhookEvents.values())
+        .sort((a, b) => b.received_at.localeCompare(a.received_at))
+        .map((row) => ({ ...row })),
+    );
+  }
+
+  /**
+   * Deletes mutable user workspace data (flyers, versions, favorites, assets, brand profile, AI logs)
+   * and anonymizes the profile while preserving append-only financial history (`credit_ledger`, `payments`).
+   */
+  deleteUserWorkspaceData(userId: string): Result<{ deletedAssets: AssetRow[] }, AppError> {
+    const allowed = forbidCrossUser(this.actor, userId);
+    if (!allowed.ok) return allowed;
+
+    const deletedAssets: AssetRow[] = [];
+    for (const [assetId, asset] of this.state.assets.entries()) {
+      if (asset.user_id === userId) {
+        deletedAssets.push({ ...asset });
+        this.state.assets.delete(assetId);
+      }
+    }
+    for (const [versionId, version] of this.state.flyerVersions.entries()) {
+      if (version.user_id === userId) this.state.flyerVersions.delete(versionId);
+    }
+    for (const [flyerId, flyer] of this.state.flyers.entries()) {
+      if (flyer.user_id === userId) this.state.flyers.delete(flyerId);
+    }
+    for (const [favoriteKey, favorite] of this.state.favoriteFlyers.entries()) {
+      if (favorite.user_id === userId) this.state.favoriteFlyers.delete(favoriteKey);
+    }
+    for (const [subscriptionId, subscription] of this.state.subscriptions.entries()) {
+      if (subscription.user_id === userId && subscription.status !== "cancelled") {
+        this.state.subscriptions.set(subscriptionId, {
+          ...subscription,
+          status: "cancelled",
+          cancel_at_period_end: true,
+          updated_at: nowIso(),
+        });
+      }
+    }
+    for (const [requestId, request] of this.state.aiRequests.entries()) {
+      if (request.user_id === userId) this.state.aiRequests.delete(requestId);
+    }
+    this.state.brandProfiles.delete(userId);
+    const existingProfile = this.state.profiles.get(userId);
+    if (existingProfile) {
+      this.state.profiles.set(userId, {
+        ...existingProfile,
+        business_name_default: null,
+        business_type: null,
+        onboarding_state: "not_started",
+        is_admin: false,
+        // Keep starter_credits_granted=true so re-authentication cannot claim duplicate starter credits.
+        starter_credits_granted: true,
+        updated_at: nowIso(),
+      });
+    }
+    return ok({ deletedAssets });
+  }
 }
 
 /**
@@ -768,6 +877,9 @@ export async function callSupabaseRpc<T>(
       const errorBody = await response.text();
       if (errorBody.includes("insufficient_credits")) {
         return err(createAppError("INSUFFICIENT_CREDITS"));
+      }
+      if (errorBody.includes("payment_amount_mismatch") || errorBody.includes("payment_not_pending")) {
+        return err(createAppError("PAYMENT_FAILED"));
       }
       return err(createAppError("INTERNAL"));
     }

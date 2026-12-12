@@ -1,1 +1,4 @@
--- Phase 0 placeholder. Schema and seed data arrive with the data-model phase.
+-- Canonical template definitions live in `src/lib/uploaded-flyer-catalog.ts`
+-- (with deterministic `definition_hash` values computed in TypeScript).
+-- After running `npx supabase@latest db push`, populate `public.templates` idempotently with:
+--   pnpm templates:sync

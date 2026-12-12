@@ -6,10 +6,11 @@ import { createAppError, type AppError } from "@/lib/errors";
 import { requireUser, type SessionUser } from "@/server/auth";
 import { grantCredits } from "@/server/credits";
 import {
-  CoreRepository,
+  callSupabaseRpc,
   getDefaultCoreDataStoreState,
   type CoreDataStoreState,
 } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import {
   getDefaultPaymentProvider,
   verifyPaystackSignature,
@@ -115,25 +116,34 @@ function extractMetadata(payload: Record<string, unknown>): Record<string, unkno
   return typeof data.metadata === "object" && data.metadata !== null ? data.metadata as Record<string, unknown> : {};
 }
 
+/**
+ * Loads the signed-in user's credit balance, sanitized payment history, and active subscription.
+ * Routes reads through the runtime repository so production uses Supabase and tests use isolated state.
+ */
 export async function getBillingOverview(options: BillingServiceOptions = {}): Promise<Result<BillingOverview, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
-  const paymentsRes = repo.listPayments(authRes.value.user.id);
-  const subscriptionRes = repo.getSubscription(authRes.value.user.id);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
+  const [paymentsRes, subscriptionRes] = await Promise.all([
+    repo.listPayments(authRes.value.user.id),
+    repo.getSubscription(authRes.value.user.id),
+  ]);
   if (!paymentsRes.ok) return paymentsRes;
   if (!subscriptionRes.ok) return subscriptionRes;
   const { getBalance } = await import("@/server/credits");
-  const balanceRes = await getBalance(authRes.value.user.id, { state, actor: { role: "authenticated", userId: authRes.value.user.id } });
+  const balanceRes = await getBalance(authRes.value.user.id, { state: options.state, actor: { role: "authenticated", userId: authRes.value.user.id } });
   if (!balanceRes.ok) return balanceRes;
   return ok({
     balance: balanceRes.value,
+    // Strip raw gateway payloads before returning payment history to UI callers.
     payments: paymentsRes.value.map((payment) => ({ ...payment, provider_payload: null })),
     subscription: subscriptionRes.value,
   });
 }
 
+/**
+ * Creates a pending payment (and incomplete subscription when applicable) and initializes a hosted checkout URL.
+ */
 export async function startCheckout(
   rawInput: unknown,
   options: BillingServiceOptions = {},
@@ -146,13 +156,12 @@ export async function startCheckout(
   const product = findProduct(parsed.data.productType, parsed.data.productId);
   if (!product) return err(createAppError("NOT_FOUND", "That payment option is no longer available."));
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, options.state);
   if (parsed.data.productType === "subscription") {
     if (!planCode(parsed.data.productId)) {
       return err(createAppError("PAYMENT_FAILED", "Monthly plans are not configured yet. Try a credit pack instead."));
     }
-    const currentSubscriptionRes = serviceRepo.getSubscription(authRes.value.user.id);
+    const currentSubscriptionRes = await serviceRepo.getSubscription(authRes.value.user.id);
     if (!currentSubscriptionRes.ok) return currentSubscriptionRes;
     const currentSubscription = currentSubscriptionRes.value;
     if (
@@ -166,7 +175,7 @@ export async function startCheckout(
 
   const provider = options.provider ?? getDefaultPaymentProvider();
   const paymentReference = `sf_${randomUUID().replaceAll("-", "")}`;
-  const paymentRes = serviceRepo.insertPayment({
+  const paymentRes = await serviceRepo.insertPayment({
     user_id: authRes.value.user.id,
     provider: "paystack",
     product_type: parsed.data.productType,
@@ -185,7 +194,7 @@ export async function startCheckout(
 
   let subscriptionId: string | null = null;
   if (parsed.data.productType === "subscription") {
-    const subscriptionRes = serviceRepo.insertSubscription({
+    const subscriptionRes = await serviceRepo.insertSubscription({
       user_id: authRes.value.user.id,
       provider: "paystack",
       provider_reference: null,
@@ -216,12 +225,12 @@ export async function startCheckout(
     planCode: parsed.data.productType === "subscription" ? planCode(parsed.data.productId) : undefined,
   });
   if (!initialized.ok) {
-    serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: initialized.error.message });
-    if (subscriptionId) serviceRepo.updateSubscription(subscriptionId, { status: "cancelled" });
+    await serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: initialized.error.message });
+    if (subscriptionId) await serviceRepo.updateSubscription(subscriptionId, { status: "cancelled" });
     return initialized;
   }
 
-  const updatedRes = serviceRepo.updatePayment(paymentRes.value.id, {
+  const updatedRes = await serviceRepo.updatePayment(paymentRes.value.id, {
     checkout_url: initialized.value.authorizationUrl,
     provider_payload: { accessCode: initialized.value.accessCode },
   });
@@ -229,15 +238,17 @@ export async function startCheckout(
   return ok({ checkoutUrl: initialized.value.authorizationUrl });
 }
 
+/**
+ * Returns the owner-scoped status of a payment reference for checkout return polling.
+ */
 export async function getPaymentStatus(
   reference: string,
   options: BillingServiceOptions = {},
 ): Promise<Result<PaymentStatusResult, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
-  const paymentRes = repo.getPaymentByReference(reference);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
+  const paymentRes = await repo.getPaymentByReference(reference);
   if (!paymentRes.ok) return paymentRes;
   return ok({
     provider_reference: paymentRes.value.provider_reference,
@@ -247,12 +258,14 @@ export async function getPaymentStatus(
   });
 }
 
+/**
+ * Cancels the signed-in user's active Paystack subscription and updates local subscription state.
+ */
 export async function cancelSubscription(options: BillingServiceOptions = {}): Promise<Result<SubscriptionRow, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const repo = new CoreRepository({ role: "authenticated", userId: authRes.value.user.id }, state);
-  const subscriptionRes = repo.getSubscription(authRes.value.user.id);
+  const repo = getRuntimeRepository({ role: "authenticated", userId: authRes.value.user.id }, options.state);
+  const subscriptionRes = await repo.getSubscription(authRes.value.user.id);
   if (!subscriptionRes.ok) return subscriptionRes;
   if (!subscriptionRes.value) return err(createAppError("NOT_FOUND", "You do not have an active subscription."));
   if (!subscriptionRes.value.provider_reference || !subscriptionRes.value.provider_token) {
@@ -265,15 +278,19 @@ export async function cancelSubscription(options: BillingServiceOptions = {}): P
     emailToken: subscriptionRes.value.provider_token,
   });
   if (!cancelled.ok) return cancelled;
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, options.state);
   return serviceRepo.updateSubscription(subscriptionRes.value.id, { status: "cancelled", cancel_at_period_end: true });
 }
 
+/**
+ * Commits a Paystack-verified charge: verifies amount/currency, grants credits idempotently,
+ * and activates any linked subscription. Uses the atomic `confirm_payment_and_grant` SQL RPC in production.
+ */
 async function processSuccessfulCharge(
   payment: PaymentRow,
   verified: VerifiedTransaction,
   payload: Record<string, unknown>,
-  state: CoreDataStoreState,
+  state?: CoreDataStoreState,
 ): Promise<Result<PaymentRow, AppError>> {
   if (verified.reference !== payment.provider_reference || verified.status !== "success") {
     return err(createAppError("PAYMENT_FAILED", "Payment verification did not confirm a successful transaction."));
@@ -282,22 +299,80 @@ async function processSuccessfulCharge(
     return err(createAppError("PAYMENT_FAILED", "The verified payment amount does not match this purchase."));
   }
 
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
-  const previousPayments = new Map(state.payments);
-  const previousSubscriptions = new Map(state.subscriptions);
-  const previousLedger = [...state.creditLedger];
-  const subscription = Array.from(state.subscriptions.values()).find((row) => row.user_id === payment.user_id && row.plan_id === payment.product_id && row.status !== "cancelled");
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, state);
+  const metadata = extractMetadata(payload);
+  const data = typeof payload.data === "object" && payload.data !== null ? payload.data as Record<string, unknown> : {};
+  const providerReference = typeof data.subscription_code === "string" ? data.subscription_code : null;
+  const providerToken = typeof data.email_token === "string" ? data.email_token : null;
+  const paidAt = verified.paidAt ?? new Date().toISOString();
+
+  // Production path: commit payment status, credit_ledger grant, and subscription activation in one Postgres transaction.
+  if (!state && process.env.NODE_ENV !== "test") {
+    // Allow an out-of-order charge.failed to recover once Paystack verifies charge.success.
+    if (payment.status === "failed" || payment.status === "abandoned") {
+      const resetRes = await serviceRepo.updatePayment(payment.id, { status: "pending", failure_reason: null });
+      if (!resetRes.ok) return resetRes;
+    }
+
+    if (payment.product_type === "subscription") {
+      const existingSub = await serviceRepo.getSubscription(payment.user_id);
+      if (existingSub.ok && !existingSub.value && typeof metadata.userId === "string") {
+        const product = findProduct("subscription", payment.product_id);
+        if (product && "monthlyCredits" in product) {
+          const insertedSub = await serviceRepo.insertSubscription({
+            user_id: payment.user_id,
+            provider: "paystack",
+            provider_reference: providerReference,
+            provider_token: providerToken,
+            plan_id: payment.product_id,
+            status: "incomplete",
+            monthly_credits: product.monthlyCredits,
+            current_period_start: null,
+            current_period_end: null,
+            cancel_at_period_end: false,
+          });
+          if (!insertedSub.ok) return insertedSub;
+        }
+      }
+    }
+
+    const rpcRes = await callSupabaseRpc<number>(
+      "confirm_payment_and_grant",
+      {
+        p_payment_id: payment.id,
+        p_amount_kobo: verified.amountKobo,
+        p_currency: verified.currency.toUpperCase(),
+        p_provider_payload: verified.raw,
+        p_paid_at: paidAt,
+        p_subscription_code: providerReference,
+        p_provider_token: providerToken,
+      },
+      { useServiceRole: true },
+    );
+    if (!rpcRes.ok) return rpcRes;
+
+    return serviceRepo.getPaymentByReference(payment.provider_reference);
+  }
+
+  // In-memory test path: snapshot Maps/ledger so a failed grant or subscription update rolls back cleanly.
+  const testState = state ?? getDefaultCoreDataStoreState();
+  const previousPayments = new Map(testState.payments);
+  const previousSubscriptions = new Map(testState.subscriptions);
+  const previousLedger = [...testState.creditLedger];
+  const subscription = Array.from(testState.subscriptions.values()).find(
+    (row) => row.user_id === payment.user_id && row.plan_id === payment.product_id && row.status !== "cancelled",
+  );
   const rollback = () => {
-    state.payments.clear();
-    for (const [id, row] of previousPayments) state.payments.set(id, row);
-    state.subscriptions.clear();
-    for (const [id, row] of previousSubscriptions) state.subscriptions.set(id, row);
-    state.creditLedger = previousLedger;
+    testState.payments.clear();
+    for (const [id, row] of previousPayments) testState.payments.set(id, row);
+    testState.subscriptions.clear();
+    for (const [id, row] of previousSubscriptions) testState.subscriptions.set(id, row);
+    testState.creditLedger = previousLedger;
   };
 
-  const paidRes = serviceRepo.updatePayment(payment.id, {
+  const paidRes = await serviceRepo.updatePayment(payment.id, {
     status: "succeeded",
-    paid_at: verified.paidAt ?? new Date().toISOString(),
+    paid_at: paidAt,
     provider_payload: verified.raw,
     failure_reason: null,
   });
@@ -305,7 +380,7 @@ async function processSuccessfulCharge(
 
   const grantReference = payment.product_type === "subscription" ? `subscription:${payment.id}` : `payment:${payment.id}`;
   const grantRes = await grantCredits(payment.user_id, payment.credits, "purchase", grantReference, {
-    state,
+    state: testState,
     actor: { role: "service_role" },
   });
   if (!grantRes.ok) {
@@ -314,16 +389,14 @@ async function processSuccessfulCharge(
   }
 
   if (payment.product_type === "subscription") {
-    const metadata = extractMetadata(payload);
-    const data = typeof payload.data === "object" && payload.data !== null ? payload.data as Record<string, unknown> : {};
-    const providerReference = typeof data.subscription_code === "string" ? data.subscription_code : subscription?.provider_reference ?? null;
-    const providerToken = typeof data.email_token === "string" ? data.email_token : subscription?.provider_token ?? null;
+    const resolvedRef = providerReference ?? subscription?.provider_reference ?? null;
+    const resolvedToken = providerToken ?? subscription?.provider_token ?? null;
     if (subscription) {
-      const subscriptionRes = serviceRepo.updateSubscription(subscription.id, {
+      const subscriptionRes = await serviceRepo.updateSubscription(subscription.id, {
         status: "active",
-        provider_reference: providerReference,
-        provider_token: providerToken,
-        current_period_start: verified.paidAt ?? new Date().toISOString(),
+        provider_reference: resolvedRef,
+        provider_token: resolvedToken,
+        current_period_start: paidAt,
         current_period_end: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString(),
       });
       if (!subscriptionRes.ok) {
@@ -333,15 +406,15 @@ async function processSuccessfulCharge(
     } else if (typeof metadata.userId === "string") {
       const product = findProduct("subscription", payment.product_id);
       if (product && "monthlyCredits" in product) {
-        const subscriptionRes = serviceRepo.insertSubscription({
+        const subscriptionRes = await serviceRepo.insertSubscription({
           user_id: payment.user_id,
           provider: "paystack",
-          provider_reference: providerReference,
-          provider_token: providerToken,
+          provider_reference: resolvedRef,
+          provider_token: resolvedToken,
           plan_id: payment.product_id,
           status: "active",
           monthly_credits: product.monthlyCredits,
-          current_period_start: verified.paidAt ?? new Date().toISOString(),
+          current_period_start: paidAt,
           current_period_end: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString(),
           cancel_at_period_end: false,
         });
@@ -356,6 +429,10 @@ async function processSuccessfulCharge(
   return paidRes;
 }
 
+/**
+ * Verifies and processes incoming Paystack webhooks idempotently using `webhook_events`
+ * and server-side transaction verification before granting credits or updating subscriptions.
+ */
 export async function handlePaystackWebhook(
   rawBody: string,
   signature: string | null,
@@ -375,11 +452,11 @@ export async function handlePaystackWebhook(
     return err(createAppError("VALIDATION_FAILED", "Payment webhook payload is invalid."));
   }
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
+  const lockState = options.state ?? getDefaultCoreDataStoreState();
   const provider = options.provider ?? getDefaultPaymentProvider();
-  const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, options.state);
   const eventId = webhookEventId(payload, rawBody);
-  const existingRes = serviceRepo.getWebhookEvent("paystack", eventId);
+  const existingRes = await serviceRepo.getWebhookEvent("paystack", eventId);
   if (!existingRes.ok) return existingRes;
   if (existingRes.value && existingRes.value.status !== "pending") {
     return ok({ eventId, processed: existingRes.value.status === "processed", duplicate: true });
@@ -387,7 +464,7 @@ export async function handlePaystackWebhook(
 
   const eventRes = existingRes.value
     ? ok(existingRes.value)
-    : serviceRepo.insertWebhookEvent({
+    : await serviceRepo.insertWebhookEvent({
         provider: "paystack",
         event_id: eventId,
         event_type: typeof payload.event === "string" ? payload.event : "unknown",
@@ -398,23 +475,23 @@ export async function handlePaystackWebhook(
   const event = eventRes.value;
   const eventType = typeof payload.event === "string" ? payload.event : "unknown";
 
-  const finish = (status: WebhookEventRow["status"]): Result<{ eventId: string; processed: boolean; duplicate: boolean }, AppError> => {
-    serviceRepo.updateWebhookEvent(event.id, { status, processed_at: new Date().toISOString() });
+  const finish = async (status: WebhookEventRow["status"]): Promise<Result<{ eventId: string; processed: boolean; duplicate: boolean }, AppError>> => {
+    await serviceRepo.updateWebhookEvent(event.id, { status, processed_at: new Date().toISOString() });
     return ok({ eventId, processed: status === "processed", duplicate: false });
   };
 
   if (eventType === "charge.success") {
     const reference = webhookReference(payload);
     if (!reference) return finish("ignored");
-    const paymentRes = serviceRepo.getPaymentByReference(reference);
+    const paymentRes = await serviceRepo.getPaymentByReference(reference);
     if (!paymentRes.ok) {
       // Keep the event pending so a retried webhook can succeed after an out-of-order local write.
       return ok({ eventId, processed: false, duplicate: false });
     }
     const verified = await provider.verifyTransaction(reference);
     if (!verified.ok) {
-      serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: verified.error.message });
-      serviceRepo.updateWebhookEvent(event.id, { status: "failed", processed_at: new Date().toISOString() });
+      await serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: verified.error.message });
+      await serviceRepo.updateWebhookEvent(event.id, { status: "failed", processed_at: new Date().toISOString() });
       return verified;
     }
     if (verified.value.status !== "success") {
@@ -422,16 +499,18 @@ export async function handlePaystackWebhook(
         // Keep both rows pending so a later retry of this event can confirm the transfer.
         return ok({ eventId, processed: false, duplicate: false });
       }
-      serviceRepo.updatePayment(paymentRes.value.id, {
+      await serviceRepo.updatePayment(paymentRes.value.id, {
         status: verified.value.status === "abandoned" ? "abandoned" : "failed",
         failure_reason: `The provider reported this payment as ${verified.value.status}.`,
       });
       return finish("processed");
     }
-    const processed = await withUserLock(state, paymentRes.value.user_id, () => processSuccessfulCharge(paymentRes.value, verified.value, payload, state));
+    const processed = await withUserLock(lockState, paymentRes.value.user_id, () =>
+      processSuccessfulCharge(paymentRes.value, verified.value, payload, options.state),
+    );
     if (!processed.ok) {
-      serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: processed.error.message });
-      serviceRepo.updateWebhookEvent(event.id, { status: "failed", processed_at: new Date().toISOString() });
+      await serviceRepo.updatePayment(paymentRes.value.id, { status: "failed", failure_reason: processed.error.message });
+      await serviceRepo.updateWebhookEvent(event.id, { status: "failed", processed_at: new Date().toISOString() });
       return processed;
     }
     return finish("processed");
@@ -440,9 +519,9 @@ export async function handlePaystackWebhook(
   if (eventType === "charge.failed" || eventType === "charge.abandoned") {
     const reference = webhookReference(payload);
     if (!reference) return finish("ignored");
-    const paymentRes = serviceRepo.getPaymentByReference(reference);
+    const paymentRes = await serviceRepo.getPaymentByReference(reference);
     if (paymentRes.ok && paymentRes.value.status === "pending") {
-      serviceRepo.updatePayment(paymentRes.value.id, {
+      await serviceRepo.updatePayment(paymentRes.value.id, {
         status: eventType === "charge.abandoned" ? "abandoned" : "failed",
         failure_reason: safeReason(payload),
       });
@@ -451,19 +530,16 @@ export async function handlePaystackWebhook(
   }
 
   const subscriptionCode = webhookSubscriptionCode(payload);
-  const subscription = subscriptionCode
-    ? Array.from(state.subscriptions.values()).find((row) => row.provider_reference === subscriptionCode)
-    : undefined;
+  const subscriptionRes = subscriptionCode
+    ? await serviceRepo.getSubscriptionByProviderReference(subscriptionCode)
+    : null;
+  const subscription = subscriptionRes?.ok ? subscriptionRes.value : null;
   if (eventType === "invoice.payment_failed" && subscription) {
-    serviceRepo.updateSubscription(subscription.id, { status: "grace" });
+    await serviceRepo.updateSubscription(subscription.id, { status: "grace" });
     return finish("processed");
   }
-  if (eventType === "subscription.not_renew" && subscription) {
-    serviceRepo.updateSubscription(subscription.id, { status: "cancelled", cancel_at_period_end: true });
-    return finish("processed");
-  }
-  if (eventType === "subscription.disable" && subscription) {
-    serviceRepo.updateSubscription(subscription.id, { status: "cancelled", cancel_at_period_end: true });
+  if ((eventType === "subscription.not_renew" || eventType === "subscription.disable") && subscription) {
+    await serviceRepo.updateSubscription(subscription.id, { status: "cancelled", cancel_at_period_end: true });
     return finish("processed");
   }
 

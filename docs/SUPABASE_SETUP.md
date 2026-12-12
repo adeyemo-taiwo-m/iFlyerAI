@@ -73,15 +73,18 @@ credits once through the server bootstrap path.
 
 ## 4. Template and seed data
 
-`supabase/seed.sql` is currently a placeholder. The app catalog is in
-`src/lib/uploaded-flyer-catalog.ts`, and creating a draft upserts the selected
-template so the foreign key is satisfied. For a complete admin catalog and a
-repeatable fresh environment, the next implementation task is to add an
-idempotent template seed/sync command and run it after `db push`.
+`supabase/seed.sql` documents the catalog seeding workflow. The canonical app
+catalog lives in `src/lib/uploaded-flyer-catalog.ts`, and creating a draft also
+upserts the selected template so the foreign key is satisfied. After running
+`npx supabase@latest db push`, populate `public.templates` idempotently across
+the full catalog with:
 
-Until that command exists, create one test draft from each template family and
-confirm the corresponding rows appear in `public.templates`; do not treat this
-as the final seeding solution.
+```powershell
+pnpm templates:sync
+```
+
+You can also validate the catalog sync without remote credentials via
+`pnpm templates:sync -- --dry-run`.
 
 ## 5. Run the application
 
@@ -151,9 +154,7 @@ deployed server environment.
 
 5. Important remaining items:
 
-- supabase/seed.sql is still a placeholder; templates need a proper seed/sync command.
-- Live Supabase/RLS integration tests still need to be run.
-- Analytics, admin summaries, AI cost tracking, and some billing paths still use in-memory state.
-- Upload rate limiting and streamed body-size enforcement remain.
-- Production fallback secrets still need removal.
-- Production SMTP, backups, render worker, Paystack, and AI provider configuration are still required.
+- Run `npx supabase@latest db push` and `pnpm templates:sync` against the linked remote Supabase project.
+- Run live Supabase/RLS integration tests once linked project credentials are available.
+- Configure distributed rate limiting (e.g., Upstash/Redis) if deploying multiple server instances.
+- Configure external error tracking (`ERROR_TRACKER_DSN`), alert delivery, production SMTP, backups, render worker, Paystack, and AI provider keys.

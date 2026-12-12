@@ -10,7 +10,7 @@ export default async function AdminPage() {
     if (auth.error.code === "UNAUTHENTICATED") redirect("/auth?next=%2Fadmin");
     notFound();
   }
-  const dashboard = getAdminDashboard();
+  const dashboard = await getAdminDashboard();
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6">
       <div>

@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { STARTER_FREE_CREDITS } from "@/config/pricing";
 import {
+  getBillingOverview,
+  getPaymentStatus,
   handlePaystackWebhook,
   startCheckout,
   verifyPaystackSignature,
   type PaymentProvider,
 } from "@/server/billing";
-import { createCoreDataStoreState } from "@/server/db/client";
+import { CoreRepository, createCoreDataStoreState } from "@/server/db/client";
 import { getBalance } from "@/server/credits";
 import type { InitializedPayment, InitializePaymentInput, VerifiedTransaction } from "@/server/billing/provider";
 import { ok } from "@/types/result";
@@ -155,5 +157,43 @@ describe("Phase 5 Paystack billing", () => {
   it("does not silently accept a live Paystack key", async () => {
     const { PaystackProvider } = await import("@/server/billing/provider");
     expect(() => new PaystackProvider("sk_live_should_not_be_used")).toThrow("sandbox");
+  });
+
+  it("reads billing overview/status and updates subscriptions via provider reference webhooks", async () => {
+    await createPayment();
+    const reference = Array.from(state.payments.values())[0]!.provider_reference;
+    const statusRes = await getPaymentStatus(reference, { sessionUser: USER, state });
+    expect(statusRes.ok).toBe(true);
+    if (statusRes.ok) expect(statusRes.value.status).toBe("pending");
+
+    const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+    const subRes = serviceRepo.insertSubscription({
+      user_id: USER.id,
+      provider: "paystack",
+      provider_reference: "SUB_TEST_123",
+      provider_token: "tok_test_123",
+      plan_id: "starter-monthly",
+      status: "active",
+      monthly_credits: 40,
+      current_period_start: new Date().toISOString(),
+      current_period_end: new Date(Date.now() + 86_400_000).toISOString(),
+      cancel_at_period_end: false,
+    });
+    expect(subRes.ok).toBe(true);
+
+    const failBody = JSON.stringify({
+      id: "evt-sub-grace",
+      event: "invoice.payment_failed",
+      data: { subscription_code: "SUB_TEST_123" },
+    });
+    const graceRes = await handlePaystackWebhook(failBody, legacySignature(failBody), { state, provider, secret: SECRET });
+    expect(graceRes).toEqual({ ok: true, value: { eventId: "evt-sub-grace", processed: true, duplicate: false } });
+
+    const overview = await getBillingOverview({ sessionUser: USER, state });
+    expect(overview.ok).toBe(true);
+    if (overview.ok) {
+      expect(overview.value.subscription?.status).toBe("grace");
+      expect(overview.value.payments[0]?.provider_payload).toBeNull();
+    }
   });
 });

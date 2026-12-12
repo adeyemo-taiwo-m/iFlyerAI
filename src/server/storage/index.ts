@@ -64,7 +64,14 @@ const EXTENSION_BY_MIME: Record<AllowedUploadMimeType, string> = {
 };
 
 function signToken(payload: string): string {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "local-dev-signing-secret";
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) {
+    // Fail closed in production so signed upload/download tokens cannot use a public fallback secret.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for token signing in production.");
+    }
+    return createHmac("sha256", "local-dev-signing-secret").update(payload).digest("hex").slice(0, 32);
+  }
   return createHmac("sha256", secret).update(payload).digest("hex").slice(0, 32);
 }
 

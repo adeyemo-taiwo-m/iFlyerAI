@@ -23,7 +23,15 @@ export type SessionUser = {
 };
 
 function getSessionSecret(): string {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ?? "local-dev-session-secret";
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) {
+    // Never fall back to a static signing key in production; dev/test falls back for local harness isolation.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for session signing in production.");
+    }
+    return "local-dev-session-secret";
+  }
+  return secret;
 }
 
 /**
@@ -400,11 +408,21 @@ export async function signUpWithPassword(
   if (!rateCheck.ok) return rateCheck;
 
   const safePath = sanitizeLocalRedirect(parsed.data.redirectTo);
-  const appUrl = options?.signUp
-    ? (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000")
-    : readServerEnv().NEXT_PUBLIC_APP_URL;
-  const callbackUrl = new URL("/auth/callback", appUrl);
-  callbackUrl.searchParams.set("next", safePath);
+  let callbackUrl: URL;
+  try {
+    const appUrl = options?.signUp
+      ? (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000")
+      : readServerEnv().NEXT_PUBLIC_APP_URL;
+    callbackUrl = new URL("/auth/callback", appUrl);
+    callbackUrl.searchParams.set("next", safePath);
+  } catch {
+    return err(
+      createAppError(
+        "INTERNAL",
+        "Authentication is not configured. Check your Supabase environment variables and try again.",
+      ),
+    );
+  }
 
   let authUser: SupabaseAuthUserShape | null = null;
   let hasSession = false;

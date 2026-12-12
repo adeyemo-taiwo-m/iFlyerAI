@@ -24,12 +24,13 @@ function sumKnownCost(rows: AiRequestRow[]): number | null {
   return known.length > 0 ? known.reduce((sum, row) => sum + (row.cost_usd ?? 0), 0) : null;
 }
 
-export function summarizeAiCosts(
-  state: CoreDataStoreState,
+/** Summarizes daily AI request volume and known USD cost from repository rows. */
+export function summarizeAiCostRows(
+  allRows: AiRequestRow[],
   options: { userId?: string; day?: string; exportedFlyers?: number } = {},
 ): AiCostSummary {
   const day = options.day ?? dayKey(Date.now());
-  const rows = Array.from(state.aiRequests.values()).filter((row) => dayKey(row.created_at) === day && (!options.userId || row.user_id === options.userId));
+  const rows = allRows.filter((row) => dayKey(row.created_at) === day && (!options.userId || row.user_id === options.userId));
   const byKind = {
     copy_suggestions: rows.filter((row) => row.kind === "copy_suggestions"),
     background_removal: rows.filter((row) => row.kind === "background_removal"),
@@ -52,4 +53,12 @@ export function summarizeAiCosts(
     alertExceeded: threshold !== null && totalCostUsd !== null && totalCostUsd >= threshold,
     costPerExportedFlyerUsd: totalCostUsd !== null && exports > 0 ? totalCostUsd / exports : null,
   };
+}
+
+/** Convenience wrapper for tests reading AI cost rows directly from `CoreDataStoreState`. */
+export function summarizeAiCosts(
+  state: CoreDataStoreState,
+  options: { userId?: string; day?: string; exportedFlyers?: number } = {},
+): AiCostSummary {
+  return summarizeAiCostRows(Array.from(state.aiRequests.values()), options);
 }

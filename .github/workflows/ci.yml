@@ -19,12 +19,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm --filter render-worker typecheck
       - run: pnpm test
+      - run: pnpm test:ai-eval
       - run: pnpm test:visual
       - run: pnpm check:design
       - run: pnpm check:performance
       - run: pnpm check:security
-      - run: pnpm templates:validate
+      - run: pnpm templates:sync -- --dry-run
       - run: pnpm build
 
   e2e:

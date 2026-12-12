@@ -2,12 +2,11 @@ import { createAppError, type AppError } from "@/lib/errors";
 import { normalizePhone } from "@/lib/phone";
 import { BrandProfileInputSchema, OnboardingInputSchema, type BrandProfileInput, type OnboardingInput } from "@/schemas/account";
 import { requireUser, type SessionUser } from "@/server/auth";
-import {
-  getDefaultCoreDataStoreState,
-  type CoreDataStoreState,
-} from "@/server/db/client";
+import { zeroCreditsForAccountDeletion } from "@/server/credits";
+import { type CoreDataStoreState } from "@/server/db/client";
 import { getRuntimeRepository } from "@/server/db/runtime";
 import { getDefaultStorageServiceState, type StorageServiceState } from "@/server/storage";
+import { getSupabaseAdminClient } from "@/server/supabase/admin";
 import type { BrandProfileRow, ProfileRow } from "@/types/database";
 import { err, ok, type Result } from "@/types/result";
 
@@ -143,38 +142,41 @@ export async function updateTheme(
   return repo.updateProfile(authRes.value.user.id, { theme_preference: theme });
 }
 
+/**
+ * Deletes the user's mutable workspace data and stored media while keeping append-only
+ * financial records (`credit_ledger`, `payments`) intact and zeroing remaining credits via adjustment.
+ */
 export async function deleteAccount(options: AccountServiceOptions = {}): Promise<Result<true, AppError>> {
   const authRes = await requireUser({ sessionUser: options.sessionUser, state: options.state });
   if (!authRes.ok) return authRes;
-  const state = options.state ?? getDefaultCoreDataStoreState();
-  const storageState = options.storageState ?? getDefaultStorageServiceState();
   const userId = authRes.value.user.id;
-  for (const [assetId, asset] of state.assets.entries()) {
-    if (asset.user_id === userId) {
+  const serviceRepo = getRuntimeRepository({ role: "service_role" }, options.state);
+
+  const cleaned = await serviceRepo.deleteUserWorkspaceData(userId);
+  if (!cleaned.ok) return cleaned;
+
+  if (!options.state && process.env.NODE_ENV !== "test") {
+    const storage = getSupabaseAdminClient().storage;
+    const uploadsPaths = cleaned.value.deletedAssets
+      .filter((asset) => asset.bucket === "uploads")
+      .map((asset) => asset.bucket_path);
+    const rendersPaths = cleaned.value.deletedAssets
+      .filter((asset) => asset.bucket === "renders")
+      .map((asset) => asset.bucket_path);
+    if (uploadsPaths.length > 0) await storage.from("uploads").remove(uploadsPaths);
+    if (rendersPaths.length > 0) await storage.from("renders").remove(rendersPaths);
+  } else {
+    const storageState = options.storageState ?? getDefaultStorageServiceState();
+    for (const asset of cleaned.value.deletedAssets) {
       storageState.storedObjects.delete(asset.bucket_path);
-      state.assets.delete(assetId);
     }
   }
-  for (const [versionId, version] of state.flyerVersions.entries()) {
-    if (version.user_id === userId) state.flyerVersions.delete(versionId);
-  }
-  for (const [flyerId, flyer] of state.flyers.entries()) {
-    if (flyer.user_id === userId) state.flyers.delete(flyerId);
-  }
-  for (const [favoriteKey, favorite] of state.favoriteFlyers.entries()) {
-    if (favorite.user_id === userId) state.favoriteFlyers.delete(favoriteKey);
-  }
-  for (const [paymentId, payment] of state.payments.entries()) {
-    if (payment.user_id === userId) state.payments.delete(paymentId);
-  }
-  for (const [subscriptionId, subscription] of state.subscriptions.entries()) {
-    if (subscription.user_id === userId) state.subscriptions.delete(subscriptionId);
-  }
-  for (const [requestId, request] of state.aiRequests.entries()) {
-    if (request.user_id === userId) state.aiRequests.delete(requestId);
-  }
-  state.creditLedger = state.creditLedger.filter((entry) => entry.user_id !== userId);
-  state.brandProfiles.delete(userId);
-  state.profiles.delete(userId);
+
+  const zeroRes = await zeroCreditsForAccountDeletion(userId, {
+    state: options.state,
+    actor: { role: "service_role" },
+  });
+  if (!zeroRes.ok) return zeroRes;
+
   return ok(true);
 }

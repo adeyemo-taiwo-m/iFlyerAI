@@ -1,24 +1,26 @@
 # iFlyerAI Project Checklist
 
-**Last audited:** 2026-12-10  
+**Last audited:** 2026-12-12  
 **Repository:** `C:\Dev\iFLyerAI`  
 **Purpose:** Single top-to-bottom tracking checklist of everything already implemented (`[x]`) and everything remaining before MVP / public launch (`[ ]`), verified directly against the current codebase and live test/check runs.
 
 ---
 
-## Live Quality-Gate Snapshot (Verified 2026-12-10)
+## Live Quality-Gate Snapshot (Verified 2026-12-12)
 
 | Check / Command | Status | Notes |
 | --- | --- | --- |
 | `npm run lint` | PASS | ESLint clean |
 | `npm run typecheck` | PASS | Next.js TypeScript clean |
 | `tsc --noEmit --incremental false -p render-worker/tsconfig.json` | PASS | Worker TypeScript clean |
-| `npm run test` | PASS | 26 files, 116 tests passing |
+| `pnpm test` | PASS | 27 files, 124 tests passing |
 | `npm run test:ai-eval` | PASS | 1 file, 2 suites passing (50+ safety cases) |
 | `npm run test:visual` | PASS | 1 file, 15 tests passing |
 | `npm run check:performance` | PASS | Thumbnails ≤ 80 KB, previews ≤ 200 KB, UI avoids raw master PNGs |
 | `npm run check:security` | PASS | No server-only secrets in client/app source |
-| `npm run check:design` | **FAIL** | 5 files flagged (`brand-profile.tsx`, `export-sheet.tsx`, `flyer-creation-loading.tsx`, `export-pdf.ts`, `uploaded-flyer-catalog.ts`) |
+| `pnpm check:design` | PASS | Design tokens, Flexbox-only UI, and catalog allowlist verified |
+| `pnpm templates:sync -- --dry-run` | PASS | Validated 15 catalog templates cleanly |
+| `pnpm build` | PASS | Next.js production build clean |
 | `npm run test:e2e` | NOT RUN | Requires a running server (`playwright.config.ts` has no `webServer` configured) |
 
 > **High-level status:** The frontend UI, template spec/catalog, optimized asset pipeline, structured composition renderer, output validator, Supabase migrations, Supabase runtime adapter, private Storage integration, and email magic-link callback are implemented and locally quality-gated. The next required step is applying the migrations to the linked Supabase project and proving the create → upload → render → save → reload → export path against the real project. See [`docs/SUPABASE_SETUP.md`](SUPABASE_SETUP.md).
@@ -47,8 +49,8 @@
 - [x] Integer-kobo Naira money helpers (`src/lib/money.ts`) and Nigerian/international E.164 phone helpers (`src/lib/phone.ts`)
 - [x] WCAG contrast ratio helper (`src/lib/contrast.ts`) and text utilities (`src/lib/text.ts`)
 - [x] Canonical Zod schemas (`TemplateSchema`, `FlyerContentSchema`, `RenderRequestSchema`, `FormatSchema`, `UploadUrlRequestSchema`, `CRITICAL_FIELD_KEYS`)
-- [ ] Fix `npm run check:design` failures in 5 files (`brand-profile.tsx`, `export-sheet.tsx`, `flyer-creation-loading.tsx`, `src/lib/export-pdf.ts`, `src/lib/uploaded-flyer-catalog.ts`) or tighten the checker with explicit, documented allowlists
-- [ ] Fix broken CI workflow step in `.github/workflows/ci.yml` (`pnpm templates:validate` was removed from `package.json`) and add `render-worker` typecheck + `test:ai-eval` to CI
+- [x] Fixed `pnpm check:design` failures in UI components (`brand-profile.tsx`, `export-sheet.tsx`, `flyer-creation-loading.tsx`, `src/lib/export-pdf.ts`) and explicitly allowlisted curated artwork palettes (`src/lib/uploaded-flyer-catalog.ts`)
+- [x] Fixed CI workflow in `.github/workflows/ci.yml` (removed obsolete `templates:validate`, added `render-worker` typecheck, `test:ai-eval`, and `templates:sync --dry-run`)
 - [ ] Standardize on a single package lockfile (both `pnpm-lock.yaml` and `package-lock.json` are currently committed)
 - [ ] Consolidate or remove unused legacy `src/components/sharpflyer/flyer-editor.tsx` to prevent UI drift from `flyer-result-page.tsx`
 
@@ -65,8 +67,8 @@
 - [x] Release-gate output validator (`render-worker/src/validate/output.ts`) blocking export on critical-text mismatch, missing required fields, text/safe-area overflow, or stretched images, and warning on low contrast or low image resolution
 - [x] Isolated `render-worker` HTTP service (`POST /render` with shared-secret auth and 16 MB max body limit, `GET /health`), `RenderClient` (`HttpRenderClient` + `LocalRenderClient`), and `render-worker/Dockerfile`
 - [x] Visual render test suite (`tests/visual/render-visual.test.ts` — 15/15 passing) and worker unit tests (`tests/unit/render-worker.test.ts` — 5/5 passing)
-- [ ] Add explicit request timeout (`AbortSignal.timeout`) and controlled retry/circuit-breaker handling to `HttpRenderClient` (`src/server/render/client.ts`)
-- [ ] Add a compiled JS production build step for `render-worker` (currently `Dockerfile` runs TypeScript directly via `tsx src/server.ts`) and configure container memory/CPU limits and readiness checks
+- [x] Added explicit request timeout (`AbortSignal.timeout`) and controlled single retry on transient `502`/`503`/`504` responses (no retry on timeout) in `HttpRenderClient` (`src/server/render/client.ts`)
+- [ ] Add a compiled JS production build step for `render-worker` if moving off `tsx` (`render-worker/Dockerfile` now sets `NODE_OPTIONS="--max-old-space-size=512"` and a `/health` `HEALTHCHECK`, retaining `tsx` for `@/` path-alias resolution)
 - [ ] Expand visual regression suite from 3 templates × 5 formats to all 16 templates with snapshot/pixel regression assertions and human visual sign-off across short/normal/long/extreme content fixtures
 - [ ] Verify commercial licensing and expand template catalog as needed (target 15–25+ vetted templates focused on solar/inverter and target Nigerian SME categories)
 
@@ -80,9 +82,9 @@
 - [x] Install `@supabase/supabase-js` and `@supabase/ssr` (runtime dependencies are in `package.json`)
 - [x] Build a real Supabase/Postgres repository adapter and switch the main flyer/account/template/credit runtime paths to durable Postgres persistence in non-test environments (keep the in-memory adapter for tests)
 - [x] Connect the main upload, confirmation, signed-download, and rendered-asset paths to private Supabase Storage buckets (`uploads`, `renders`)
-- [ ] Complete upload hardening: a pre-buffer `Content-Length` guard is present, but upload rate limiting and streamed byte enforcement are still required
-- [ ] Remove hardcoded fallback signing secret (`"local-dev-signing-secret"`) from `src/server/storage/index.ts` in production builds
-- [ ] Replace placeholder `supabase/seed.sql`, apply the migrations to the linked remote project, and verify live Postgres/RLS integration tests; setup instructions are in `docs/SUPABASE_SETUP.md`
+- [x] Completed upload route hardening (`src/app/api/storage/upload/[uploadId]/route.ts`, `src/server/http/read-bounded-body.ts`): per-user/IP rate limiting plus streamed byte-ceiling enforcement even when `Content-Length` is missing or spoofed
+- [x] Removed production fallback signing secret (`"local-dev-signing-secret"`) from `src/server/storage/index.ts` when `NODE_ENV === "production"`
+- [x] Added idempotent template catalog sync command (`pnpm templates:sync`, `scripts/sync-templates.ts`) and documented it in `supabase/seed.sql` and `docs/SUPABASE_SETUP.md`; applying migrations and running live Postgres/RLS integration tests against the remote project still require linked Supabase credentials
 - [ ] Implement a scheduled, idempotent background job (cron/worker + audit logs) to clean up orphaned uploads and soft-deleted render files
 
 ---
@@ -96,11 +98,11 @@
 - [x] Replace the production sign-in path with Supabase Auth email magic links; the old HMAC-cookie path remains only as an explicit test fallback
 - [x] Complete the email magic-link verification callback route (`/auth/callback`)
 - [ ] Complete Google OAuth state, callback, identity verification, and account-linking flow if Google sign-in remains in scope
-- [ ] Remove hardcoded fallback session secret (`"local-dev-session-secret"`) and add real token expiry, refresh, rotation, and revocation
-- [ ] Move auth rate limiting (`src/server/auth/rate-limit.ts`) from process-local memory to durable/distributed storage and extract real client IP headers instead of hardcoded `"127.0.0.1"` in `signInAction`
-- [ ] Add `Secure` cookie flag in production and configure HTTP security headers (CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`)
+- [x] Removed production fallback session secret (`"local-dev-session-secret"`) from `src/server/auth/index.ts` when `NODE_ENV === "production"` (Supabase Auth handles production session expiry, refresh, and revocation)
+- [x] Extracted real client IP headers (`x-forwarded-for` / `x-real-ip`) in auth server actions (`src/app/actions/flyers.ts`); moving `src/server/auth/rate-limit.ts` from process-local memory to durable/distributed storage remains for multi-instance production
+- [x] Added HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) in `next.config.ts`; add CSP and HSTS once production domains are finalized
 - [ ] Implement Phone OTP sign-in behind a provider interface once Decision D4 is settled
-- [ ] Fix `deleteAccount` (`src/server/account/index.ts`) to anonymize/tombstone user identity while preserving append-only financial/audit records (`credit_ledger`, `payments`) per retention policy instead of deleting ledger rows
+- [x] Fixed `deleteAccount` (`src/server/account/index.ts`, `deleteUserWorkspaceData`, `zeroCreditsForAccountDeletion`) to delete mutable workspace data/storage and anonymize profile identity while preserving append-only financial records (`credit_ledger`, `payments`) and zeroing credits via an `'adjustment'` ledger entry
 
 ---
 
@@ -128,8 +130,8 @@
 - [x] Credit badge, Credit sheet, low-credit / out-of-credits UI states, and Billing page (`/app/billing`) with plan selector, packs, and billing history
 - [x] `PaymentProvider` interface + `PaystackProvider` sandbox adapter (`src/server/billing/provider.ts`) and timing-safe Paystack webhook signature verification (both timestamped `t=,v1=` and legacy HMAC-SHA512)
 - [x] Payment status polling endpoint (`GET /api/payments/[reference]`) and webhook handler (`POST /api/webhooks/payments`) verifying transactions server-side with event idempotency
-- [ ] Fix export failure-path transaction gap in `src/server/flyers/index.ts` (`exportFlyer` lines 1078–1083): refund credit / roll back cleanly if `createSignedDownloadUrl` fails after credit deduction
-- [ ] Execute credit deductions, refunds, payment confirmations, and webhook idempotency via real Postgres transactions / SQL RPCs (`consume_credit`, `refund_credit`, `grant_credits`) and test multi-process concurrency
+- [x] Fixed export failure-path transaction gap in `src/server/flyers/index.ts` (`exportFlyer`): signed download URL generation runs before linking the export asset so signing failures refund credits cleanly
+- [x] Wired `src/server/billing/index.ts` through `getRuntimeRepository` and `confirm_payment_and_grant` SQL RPC for atomic payment confirmation, credit grant, and subscription webhook updates in production; multi-process concurrency verification against live Postgres remains
 - [ ] Run end-to-end Paystack sandbox contract tests (checkout initialization, bank-transfer pending polling, duplicate/out-of-order/forged webhooks, failed renewal grace period, cancellation, and reconciliation)
 - [ ] Add guarded live-key support in `PaystackProvider` (currently hard-restricted to `sk_test_`) only after launch blockers and legal/support checks are cleared
 - [ ] Implement scheduled idempotent monthly credit reset job for active subscriptions
@@ -167,10 +169,10 @@
 - [x] Correlation IDs, render-job observation helper (`src/server/observability`), and alert rule evaluation (`src/server/observability/alerts.ts`)
 - [x] Admin dashboard (`/admin`) guarded by `requireAdmin()` displaying summary KPIs, template publish/unpublish controls (writing to `audit_logs`), and active alerts
 - [x] Bounded LRU cache (`MAX_PREVIEW_CACHE_ENTRIES = 60`) in `src/app/api/templates/[templateId]/preview/route.ts`
-- [ ] Wire analytics, admin summaries, AI cost summaries, and remaining observability reads/writes to the Supabase repository; the durable table/repository primitives exist, but these service surfaces still use process-local state
+- [x] Wired analytics, admin summaries, AI request/cost logs, and observability alert evaluations (`src/server/analytics/index.ts`, `src/server/admin/index.ts`, `src/server/ai/index.ts`, `src/server/ai/design.ts`, `src/server/observability/alerts.ts`) to `getRuntimeRepository` (Supabase in production, in-memory state in tests)
 - [ ] Wire external error tracking (`ERROR_TRACKER_DSN`) in both Next.js (`captureServerError`) and `render-worker` (currently logs to `console.error` only)
 - [ ] Wire real alert delivery (email/Slack/webhook) and scheduled evaluation for render failure rate, webhook failures, and AI cost ceilings
-- [ ] Add explicit request body-size and rate-limit controls to `POST /api/analytics`
+- [x] Added streamed 8 KB request body-size cap and per-user rate-limit controls to `POST /api/analytics` (`src/app/api/analytics/route.ts`)
 
 ---
 

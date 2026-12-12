@@ -123,7 +123,7 @@ export async function createPdfBlobFromImageUrl(
     if (!ctx) {
       throw new Error("Canvas context is unavailable.");
     }
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "rgb(255, 255, 255)";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
 

@@ -3,7 +3,8 @@ import { z } from "zod";
 
 import { createAppError, type AppError } from "@/lib/errors";
 import { requireUser, type SessionUser } from "@/server/auth";
-import { CoreRepository, getDefaultCoreDataStoreState, type CoreDataStoreState } from "@/server/db/client";
+import { type CoreDataStoreState } from "@/server/db/client";
+import { getRuntimeRepository } from "@/server/db/runtime";
 import { enforceLimits, releaseLimits } from "@/server/ai/limits";
 import { getDefaultLLMProvider, type LLMProvider } from "@/server/ai/providers";
 import {
@@ -109,8 +110,12 @@ function statusFor(error: AppError): Exclude<AiRequestStatus, "succeeded" | "cac
   return "failed";
 }
 
-function recordRequest(
-  state: CoreDataStoreState,
+/**
+ * Persists a Mode B AI design/revision request row through the active runtime repository
+ * (Supabase `ai_requests` in production, in-memory state in tests).
+ */
+async function recordRequest(
+  state: CoreDataStoreState | undefined,
   input: {
     userId: string;
     flyerId?: string;
@@ -124,8 +129,8 @@ function recordRequest(
     status: AiRequestStatus;
     errorCode?: string;
   },
-): void {
-  new CoreRepository({ role: "service_role" }, state).insertAiRequest({
+): Promise<void> {
+  const res = await getRuntimeRepository({ role: "service_role" }, state).insertAiRequest({
     user_id: input.userId,
     flyer_id: input.flyerId ?? null,
     kind: input.kind,
@@ -138,6 +143,9 @@ function recordRequest(
     status: input.status,
     error_code: input.errorCode ?? null,
   });
+  if (!res.ok) {
+    console.error("[ai-design-request-log-failed]", res.error.code);
+  }
 }
 
 async function resolveDesign(spec: unknown): Promise<Result<ResolvedDesign, AppError>> {
@@ -223,16 +231,15 @@ export async function designFromPrompt(rawInput: unknown, options: DesignService
   const parsed = DesignPromptRequestSchema.safeParse(rawInput);
   if (!parsed.success) return err(createAppError("AI_INPUT_INVALID", parsed.error.issues[0]?.message ?? "Check the design request."));
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const provider = options.provider ?? getDefaultLLMProvider();
   const limitInput = { userId: authRes.value.user.id, ip: options.ip, kind: "design_specs" as const, flyerId: parsed.data.flyerId, nowMs: options.nowMs };
   const limitRes = enforceLimits(limitInput);
   if (!limitRes.ok) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
     return limitRes;
   }
   if (!provider.generateDesign) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "unavailable", errorCode: "AI_UNAVAILABLE" });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "unavailable", errorCode: "AI_UNAVAILABLE" });
     releaseLimits(limitInput);
     return err(createAppError("AI_UNAVAILABLE"));
   }
@@ -247,20 +254,20 @@ export async function designFromPrompt(rawInput: unknown, options: DesignService
         const generated = await runProvider((signal) => provider.generateDesign!({ prompt, signal }));
         const latencyMs = Date.now() - started;
         if (!generated.ok) {
-          recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(generated.error), errorCode: generated.error.code });
+          await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(generated.error), errorCode: generated.error.code });
           return generated;
         }
         const resolved = await resolveDesign(generated.value.spec);
         if (resolved.ok) {
-          recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "succeeded" });
+          await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "succeeded" });
           succeeded = true;
           return ok({ ...resolved.value, promptVersion: DESIGN_PROMPT_VERSION });
         }
         lastError = resolved.error;
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: resolved.error.code });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: resolved.error.code });
       } catch (error) {
         lastError = createAppError(isTimeout(error) ? "AI_TIMEOUT" : "AI_PROVIDER_ERROR");
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_specs", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
         break;
       }
     }
@@ -277,16 +284,15 @@ export async function reviseDesign(rawInput: unknown, options: DesignServiceOpti
   const parsed = DesignRevisionRequestSchema.safeParse(rawInput);
   if (!parsed.success) return err(createAppError("AI_INPUT_INVALID", parsed.error.issues[0]?.message ?? "Check the revision."));
 
-  const state = options.state ?? getDefaultCoreDataStoreState();
   const provider = options.provider ?? getDefaultLLMProvider();
   const limitInput = { userId: authRes.value.user.id, ip: options.ip, kind: "design_revisions" as const, flyerId: parsed.data.flyerId, nowMs: options.nowMs };
   const limitRes = enforceLimits(limitInput);
   if (!limitRes.ok) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "failed", errorCode: limitRes.error.code });
     return limitRes;
   }
   if (!provider.generateRevision) {
-    recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "unavailable", errorCode: "AI_UNAVAILABLE" });
+    await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: 0, status: "unavailable", errorCode: "AI_UNAVAILABLE" });
     releaseLimits(limitInput);
     return err(createAppError("AI_UNAVAILABLE"));
   }
@@ -301,22 +307,22 @@ export async function reviseDesign(rawInput: unknown, options: DesignServiceOpti
         const generated = await runProvider((signal) => provider.generateRevision!({ prompt, signal }));
         const latencyMs = Date.now() - started;
         if (!generated.ok) {
-          recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(generated.error), errorCode: generated.error.code });
+          await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs, status: statusFor(generated.error), errorCode: generated.error.code });
           return generated;
         }
         const patch = parsePatch(generated.value.patch);
         const applied = patch.ok ? applyDesignRevision(parsed.data.currentSpec, patch.value) : patch;
         const resolved = applied.ok ? await resolveDesign(applied.value) : applied;
         if (resolved.ok && patch.ok) {
-          recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "succeeded" });
+          await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "succeeded" });
           succeeded = true;
           return ok({ ...resolved.value, patch: patch.value, promptVersion: REVISION_PROMPT_VERSION });
         }
         lastError = resolved.ok ? createAppError("AI_INVALID_OUTPUT") : resolved.error;
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: lastError.code });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: generated.value.provider, model: generated.value.model, usage: generated.value.usage, costUsd: generated.value.costUsd, pricingCheckedAt: generated.value.pricingCheckedAt, latencyMs, status: "failed", errorCode: lastError.code });
       } catch (error) {
         lastError = createAppError(isTimeout(error) ? "AI_TIMEOUT" : "AI_PROVIDER_ERROR");
-        recordRequest(state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
+        await recordRequest(options.state, { userId: authRes.value.user.id, flyerId: parsed.data.flyerId, kind: "design_revisions", provider: provider.name, model: provider.model, usage: {}, costUsd: null, pricingCheckedAt: null, latencyMs: Date.now() - started, status: statusFor(lastError), errorCode: lastError.code });
         break;
       }
     }

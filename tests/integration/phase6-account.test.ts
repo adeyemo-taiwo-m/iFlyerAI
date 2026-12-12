@@ -138,14 +138,37 @@ describe("Phase 6 account, brand, and flyer management", () => {
     if (remaining.ok) expect(remaining.value).toHaveLength(1);
   });
 
-  it("deletes user data without leaking the user's credits or flyers", async () => {
+  it("deletes user data without leaking the user's credits or flyers while preserving append-only ledger/payment history", async () => {
     await createDraftFromTemplate(
       { templateId: "uploaded-solar-energy", format: "ig_post" },
       { sessionUser: USER, state, storageState },
     );
+    const serviceRepo = new CoreRepository({ role: "service_role" }, state);
+    serviceRepo.insertPayment({
+      user_id: USER.id,
+      provider: "paystack",
+      product_type: "credit_pack",
+      product_id: "pack-10",
+      provider_reference: "sf_preserve_history_1",
+      amount_kobo: 500_000,
+      currency: "NGN",
+      credits: 10,
+      status: "succeeded",
+      checkout_url: null,
+      failure_reason: null,
+      provider_payload: null,
+      paid_at: new Date().toISOString(),
+    });
+
     const deleted = await deleteAccount({ sessionUser: USER, state, storageState });
     expect(deleted).toEqual({ ok: true, value: true });
     expect(await getBalance(USER.id, { state })).toEqual({ ok: true, value: 0 });
+    // Append-only financial records must remain intact rather than being deleted.
+    expect(state.creditLedger.some((row) => row.user_id === USER.id && row.reason === "adjustment" && row.delta < 0)).toBe(true);
+    expect(state.payments.size).toBe(1);
+    // Anonymized profile retains starter_credits_granted=true so re-signing in cannot re-claim starter credits.
+    expect(state.profiles.get(USER.id)?.starter_credits_granted).toBe(true);
+
     const flyersAfterDelete = await listUserFlyers({ sessionUser: USER, state, storageState });
     expect(flyersAfterDelete).toEqual({ ok: true, value: [] });
   });

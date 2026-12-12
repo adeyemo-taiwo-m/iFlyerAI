@@ -1088,6 +1088,18 @@ export async function exportFlyer(
       return assetRes;
     }
 
+    // Generate the signed download URL before linking the export asset so signing failures refund cleanly.
+    const signedRes = state
+      ? createSignedDownloadUrl(userId, assetRes.value.id, { dbState: state })
+      : await createSupabaseSignedDownloadUrl(userId, assetRes.value.id);
+    if (!signedRes.ok) {
+      await refundCredit(userId, creditReference, {
+        state,
+        actor: { role: "service_role" },
+      });
+      return signedRes;
+    }
+
     const attachedVersionRes = await serviceRepo.attachFlyerVersionExportAsset(
       versionId,
       assetRes.value.id,
@@ -1105,13 +1117,6 @@ export async function exportFlyer(
       preview_asset_id: renderedSource?.assetId ?? flyer.preview_asset_id ?? assetRes.value.id,
     });
     const finalFlyer = updatedFlyerRes.ok ? updatedFlyerRes.value : flyer;
-
-    const signedRes = state
-      ? createSignedDownloadUrl(userId, assetRes.value.id, { dbState: state })
-      : await createSupabaseSignedDownloadUrl(userId, assetRes.value.id);
-    if (!signedRes.ok) {
-      return signedRes;
-    }
 
     const exportResult = ok({
       flyer: finalFlyer,

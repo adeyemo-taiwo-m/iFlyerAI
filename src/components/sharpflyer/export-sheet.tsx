@@ -464,7 +464,7 @@ export function ExportSheet({
 
       {open && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
           role="presentation"
           onClick={(event) => {
             if (event.target === event.currentTarget && stage !== "preparing") {
@@ -717,9 +717,9 @@ export function ExportSheet({
                           alt={flyerTitle}
                           className={cn(
                             "size-full object-contain transition-[opacity,filter] duration-500 content-image-edge",
-                            activeStep === 1 && "opacity-75 saturate-[0.8] blur-[1px]",
-                            activeStep === 2 && "opacity-85 saturate-[0.9] blur-[0.4px]",
-                            activeStep === 3 && "opacity-95 saturate-100 blur-0",
+                            activeStep === 1 && "opacity-75 saturate-[0.8]",
+                            activeStep === 2 && "opacity-85 saturate-[0.9]",
+                            activeStep === 3 && "opacity-95 saturate-100",
                           )}
                         />
                       ) : (
@@ -975,7 +975,7 @@ export function ExportSheet({
                     {downloadingPdf ? "Preparing PDF..." : "Download flyer"}
                   </Button>
 
-                  <div className="grid grid-cols-1 gap-2.5">
+                  <div className="flex flex-col gap-2.5">
                     <button
                       type="button"
                       onClick={handleCopyLink}
